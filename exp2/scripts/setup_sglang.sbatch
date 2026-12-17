@@ -23,6 +23,7 @@ source $ROOT/env/$VENV/bin/activate
 python -m pip install --no-index --find-links $W --find-links $ROOT/wheels setuptools wheel
 python -m pip install --no-index --find-links $W --find-links $ROOT/wheels -r $ROOT/exp2/scripts/sglang_req.lock
 python -m pip install --no-index --no-deps $W/$FIWHL
+python $ROOT/exp2/scripts/patch_sglang034_fi02.py
 python - <<'PY'
 import torch, sglang, flashinfer, vllm, triton
 print("torch", torch.__version__, torch.version.cuda, "sglang", sglang.__version__, "flashinfer", flashinfer.__version__, "vllm", vllm.__version__, "triton", triton.__version__)
