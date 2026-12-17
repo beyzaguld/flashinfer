@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/gpfs/projects/etur76/flashinfer-repro/exp2/analysis/exp2_analyze.py", line 29, in <module>
+    ttft = np.array([t for t in d["ttfts"] if t]) * 1e3
+                                ~^^^^^^^^^
+KeyError: 'ttfts'

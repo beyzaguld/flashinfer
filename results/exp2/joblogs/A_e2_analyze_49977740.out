@@ -1,0 +1,30 @@
+65 runs, 0 invalid (failed requests, e.g. server crash):
+            cfg   dataset      variant     backend  max_rate_under_slo  reps  median_itl_ms  median_itl_std  median_ttft_ms  median_ttft_std  p99_ttft_ms  paper_itl_ms  paper_ttft_ms  max_rate_tested
+0        sglang  sharegpt      default  flashinfer                20.0     1          19.08             NaN           35.20              NaN       64.630          13.5           38.8             20.0
+1        sglang  sharegpt      default      triton                20.0     1          38.32             NaN           36.15              NaN      102.250          21.7           49.2             20.0
+2        sglang  sharegpt  nocudagraph  flashinfer                 8.0     2          18.41        0.014142           34.27         0.381838       51.695          13.5           38.8              8.0
+3        sglang  sharegpt  nocudagraph      triton                 8.0     2          14.51        0.268701           26.67         0.735391       52.190          21.7           49.2              8.0
+4        sglang  variable      default      triton                 6.0     1          32.71             NaN           67.55              NaN      159.440          29.6           61.8              6.0
+5        sglang  variable  nocudagraph  flashinfer                 4.0     2          17.96        0.155563           58.09         1.357645      134.640           9.1           53.2              4.0
+6        sglang  variable  nocudagraph      triton                 4.0     2          15.43        0.028284           58.34         1.569777      137.225          29.6           61.8              4.0
+7  sglang_fi016  sharegpt      default  flashinfer                20.0     1          17.88             NaN           28.89              NaN       61.490          13.5           38.8             20.0
+8  sglang_fi016  variable      default  flashinfer                10.0     1          18.64             NaN           64.65              NaN      176.490           9.1           53.2             12.0
+       cfg   dataset      variant  rate  itl_triton  itl_fi  itl_speedup  ttft_triton  ttft_fi  ttft_speedup  p99ttft_triton  p99ttft_fi
+0   sglang  sharegpt      default   1.0       13.09   12.36         1.06        26.11    30.52          0.86           50.33       45.70
+1   sglang  sharegpt      default   2.0       14.66   12.62         1.16        26.19    31.57          0.83           49.97       46.96
+2   sglang  sharegpt      default   4.0       17.66   12.89         1.37        28.13    32.94          0.85           63.74       50.94
+3   sglang  sharegpt      default   6.0       22.99   13.07         1.76        30.56    31.37          0.97           53.72       51.94
+4   sglang  sharegpt      default   8.0       31.92   13.30         2.40        34.27    32.28          1.06           64.14       51.60
+5   sglang  sharegpt      default  10.0       52.56   13.69         3.84        40.46    32.41          1.25           91.33       51.59
+6   sglang  sharegpt      default  12.0       65.01   14.32         4.54        44.33    33.43          1.33          115.59       57.40
+7   sglang  sharegpt      default  14.0       62.31   14.93         4.17        41.02    33.11          1.24          107.76       56.95
+8   sglang  sharegpt      default  16.0       53.36   15.95         3.35        41.84    34.10          1.23          130.60       62.91
+9   sglang  sharegpt      default  20.0       38.32   19.08         2.01        36.15    35.20          1.03          102.25       64.63
+10  sglang  sharegpt  nocudagraph   2.0       13.56   18.06         0.75        25.68    32.88          0.78           50.52       50.60
+11  sglang  sharegpt  nocudagraph   4.0       13.84   18.09         0.76        26.10    33.73          0.77           46.66       50.38
+12  sglang  sharegpt  nocudagraph   8.0       14.51   18.41         0.79        26.67    34.27          0.78           52.19       51.70
+13  sglang  variable  nocudagraph   2.0       14.45   17.69         0.82        55.69    56.09          0.99           93.54       89.85
+14  sglang  variable  nocudagraph   4.0       15.43   17.96         0.86        58.34    58.09          1.00          137.22      134.64
+figures in /gpfs/projects/etur76/flashinfer-repro/results/exp2/figures
+done
+ANALYZE_DONE
