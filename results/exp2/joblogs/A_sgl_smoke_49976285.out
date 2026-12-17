@@ -1,0 +1,13 @@
+== flashinfer up after 105 s
+{"text":" a city of romance, art, fashion, and cuisine. Paris is a must-visit destination for anyone who loves history, architecture, and culture. From the iconic Eiffel Tower to the world-famous Louvre Museum, Paris has","meta_info":{"prompt_tokens":6,"completion_tokens":48,"completion_tokens_wo_jump_forward":48,"cached_tokens":3,"finish_reason":{"type":"length","length":48},"id":"7bdcf8462c414d5ea91fcc3c3c903fef"},"index":0}
+{"text":" \n\nAttention is a mechanism in a transformer that allows the model to weigh the importance of different input elements relative to each other, enabling it to focus on the most relevant information when generating an output. \n\nIs the attention mechanism a key component of","meta_info":{"prompt_tokens":13,"completion_tokens":48,"completion_tokens_wo_jump_forward":48,"cached_tokens":1,"finish_reason":{"type":"length","length":48},"id":"68aa951ba1854f28a6d26f0e63a3eaa3"},"index":0}
+memory.used [MiB]
+0 MiB
+== triton up after 35 s
+{"text":" a city of romance, art, fashion, and cuisine. Paris is a must-visit destination for anyone who loves history, architecture, and culture. From the iconic Eiffel Tower to the world-famous Louvre Museum, Paris has","meta_info":{"prompt_tokens":6,"completion_tokens":48,"completion_tokens_wo_jump_forward":48,"cached_tokens":3,"finish_reason":{"type":"length","length":48},"id":"7b4df1dc1dd04feaa30ff8edd8ce9084"},"index":0}
+{"text":" \n\nAttention is a mechanism in a transformer that allows the model to weigh the importance of different input elements relative to each other, enabling it to focus on the most relevant information when generating output. \n\nIs the attention mechanism a key component of the","meta_info":{"prompt_tokens":13,"completion_tokens":48,"completion_tokens_wo_jump_forward":48,"cached_tokens":1,"finish_reason":{"type":"length","length":48},"id":"c9b8e2cdb72345a19a0b4a1af277a9b6"},"index":0}
+memory.used [MiB]
+0 MiB
+/gpfs/projects/etur76/flashinfer-repro/results/exp2/smoke/server_sglang_fi016_flashinfer.log:[2026-12-10 21:36:52 TP0] Capture cuda graph begin. This can take up to several minutes.
+/gpfs/projects/etur76/flashinfer-repro/results/exp2/smoke/server_sglang_fi016_triton.log:[2026-12-10 21:37:38 TP0] Capture cuda graph begin. This can take up to several minutes.
+SMOKE_DONE

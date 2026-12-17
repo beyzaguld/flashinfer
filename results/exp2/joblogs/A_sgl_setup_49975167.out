@@ -1,0 +1,180 @@
+node as02r4b15
+SHA_OK
+Looking in links: /gpfs/projects/etur76/flashinfer-repro/wheels, /gpfs/projects/etur76/flashinfer-repro/wheels_sglang, /gpfs/projects/etur76/flashinfer-repro/wheels
+Requirement already satisfied: setuptools in /gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages (65.5.0)
+Requirement already satisfied: wheel in /gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages (0.48.0)
+Requirement already satisfied: packaging>=24.0 in /gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages (from wheel) (26.3)
+Looking in links: /gpfs/projects/etur76/flashinfer-repro/wheels, /gpfs/projects/etur76/flashinfer-repro/wheels_sglang, /gpfs/projects/etur76/flashinfer-repro/wheels
+Processing ./aiohappyeyeballs-2.4.3-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 3))
+Processing ./aiohttp-3.10.10-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 5))
+Processing ./aiosignal-1.3.1-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 11))
+Processing ./annotated_types-0.7.0-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 15))
+Processing ./anyio-4.6.2.post1-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 17))
+Processing ./attrs-24.2.0-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 23))
+Processing ./audioread-3.0.1-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 28))
+Processing ./certifi-2024.8.30-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 30))
+Processing ./cffi-1.17.1-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 35))
+Processing ./charset_normalizer-3.4.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 37))
+Processing ./click-8.1.7-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 39))
+Processing ./cloudpickle-3.1.0-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 43))
+Processing ./datasets-3.0.2-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 45))
+Processing ./decorator-5.1.1-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 47))
+Processing ./decord-0.6.0-py3-none-manylinux2010_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 49))
+Processing ./dill-0.3.8-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 51))
+Processing ./diskcache-5.6.3-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 55))
+Processing ./distro-1.9.0-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 57))
+Processing ./fastapi-0.115.3-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 59))
+Processing ./filelock-3.16.1-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 63))
+Processing ./frozenlist-1.5.0-cp311-cp311-manylinux_2_5_x86_64.manylinux1_x86_64.manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 72))
+Processing ./fsspec-2024.9.0-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 77))
+Processing ./gguf-0.9.1-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 82))
+Processing ./h11-0.14.0-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 84))
+Processing ./hf_transfer-0.1.8-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 88))
+Processing ./httpcore-1.0.6-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 90))
+Processing ./httptools-0.6.4-cp311-cp311-manylinux_2_5_x86_64.manylinux1_x86_64.manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 92))
+Processing ./httpx-0.27.2-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 94))
+Processing ./huggingface_hub-0.26.1-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 96))
+Processing ./idna-3.10-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 102))
+Processing ./importlib_metadata-8.5.0-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 108))
+Processing ./interegular-0.3.3-py37-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 110))
+Processing ./jinja2-3.1.4-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 115))
+Processing ./jiter-0.6.1-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 119))
+Processing ./joblib-1.4.2-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 121))
+Processing ./jsonschema-4.23.0-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 125))
+Processing ./jsonschema_specifications-2024.10.1-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 129))
+Processing ./lark-1.2.2-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 131))
+Processing ./lazy_loader-0.4-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 133))
+Processing ./librosa-0.10.2.post1-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 135))
+Processing ./llvmlite-0.43.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 137))
+Processing ./lm_format_enforcer-0.10.6-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 139))
+Processing ./MarkupSafe-3.0.2-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 141))
+Processing ./modelscope-1.19.2-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 143))
+Processing /gpfs/projects/etur76/flashinfer-repro/wheels/mpmath-1.3.0-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 145))
+Processing ./msgpack-1.1.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 147))
+Processing ./msgspec-0.18.6-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 151))
+Processing ./multidict-6.1.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 153))
+Processing ./multiprocess-0.70.16-py310-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 157))
+Processing ./nest_asyncio-1.6.0-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 159))
+Processing ./networkx-3.4.2-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 161))
+Processing ./numba-0.60.0-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 163))
+Processing /gpfs/projects/etur76/flashinfer-repro/wheels/numpy-1.26.4-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 167))
+Processing /gpfs/projects/etur76/flashinfer-repro/wheels/nvidia_cublas_cu12-12.4.2.65-py3-none-manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 185))
+Processing /gpfs/projects/etur76/flashinfer-repro/wheels/nvidia_cuda_cupti_cu12-12.4.99-py3-none-manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 190))
+Processing /gpfs/projects/etur76/flashinfer-repro/wheels/nvidia_cuda_nvrtc_cu12-12.4.99-py3-none-manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 192))
+Processing /gpfs/projects/etur76/flashinfer-repro/wheels/nvidia_cuda_runtime_cu12-12.4.99-py3-none-manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 194))
+Processing /gpfs/projects/etur76/flashinfer-repro/wheels/nvidia_cudnn_cu12-9.1.0.70-py3-none-manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 196))
+Processing /gpfs/projects/etur76/flashinfer-repro/wheels/nvidia_cufft_cu12-11.2.0.44-py3-none-manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 198))
+Processing /gpfs/projects/etur76/flashinfer-repro/wheels/nvidia_curand_cu12-10.3.5.119-py3-none-manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 200))
+Processing /gpfs/projects/etur76/flashinfer-repro/wheels/nvidia_cusolver_cu12-11.6.0.99-py3-none-manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 202))
+Processing /gpfs/projects/etur76/flashinfer-repro/wheels/nvidia_cusparse_cu12-12.3.0.142-py3-none-manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 204))
+Processing ./nvidia_ml_py-12.560.30-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 208))
+Processing /gpfs/projects/etur76/flashinfer-repro/wheels/nvidia_nccl_cu12-2.20.5-py3-none-manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 210))
+Processing /gpfs/projects/etur76/flashinfer-repro/wheels/nvidia_nvjitlink_cu12-12.4.99-py3-none-manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 212))
+Processing /gpfs/projects/etur76/flashinfer-repro/wheels/nvidia_nvtx_cu12-12.4.99-py3-none-manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 217))
+Processing ./openai-1.52.2-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 219))
+Processing ./orjson-3.10.10-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 221))
+Processing ./outlines-0.0.46-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 223))
+Processing ./packaging-24.1-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 227))
+Processing ./pandas-2.2.3-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 237))
+Processing ./pillow-11.0.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 239))
+Processing ./platformdirs-4.3.6-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 244))
+Processing ./pooch-1.8.2-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 246))
+Processing ./prometheus_client-0.21.0-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 248))
+Processing ./prometheus_fastapi_instrumentator-7.0.0-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 252))
+Processing ./propcache-0.2.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 254))
+Processing ./protobuf-5.28.3-cp38-abi3-manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 256))
+Processing ./psutil-6.1.0-cp36-abi3-manylinux_2_12_x86_64.manylinux2010_x86_64.manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 260))
+Processing ./py_cpuinfo-9.0.0-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 264))
+Processing ./pyairports-0.0.1-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 266))
+Processing ./pyarrow-17.0.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 268))
+Processing ./pycountry-24.6.1-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 270))
+Processing ./pycparser-2.22-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 272))
+Processing ./pydantic-2.9.2-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 274))
+Processing ./pydantic_core-2.23.4-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 282))
+Processing ./python_dateutil-2.9.0.post0-py2.py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 284))
+Processing ./python_dotenv-1.0.1-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 286))
+Processing ./python_multipart-0.0.12-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 288))
+Processing ./pytz-2024.2-py2.py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 290))
+Processing ./PyYAML-6.0.2-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 292))
+Processing ./pyzmq-26.2.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 300))
+Processing ./ray-2.38.0-cp311-cp311-manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 304))
+Processing ./referencing-0.35.1-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 306))
+Processing ./regex-2024.9.11-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 311))
+Processing ./requests-2.32.3-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 315))
+Processing ./rpds_py-0.20.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 327))
+Processing ./safetensors-0.4.5-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 331))
+Processing ./scikit_learn-1.5.2-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 333))
+Processing ./scipy-1.14.1-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 335))
+Processing ./sentencepiece-0.2.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 339))
+Processing ./sglang-0.3.4-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 341))
+Processing ./six-1.16.0-py2.py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 343))
+Processing ./sniffio-1.3.1-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 345))
+Processing ./soundfile-0.12.1-py2.py3-none-manylinux_2_17_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 350))
+Processing ./soxr-0.5.0.post1-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 354))
+Processing ./starlette-0.41.0-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 356))
+Processing ./sympy-1.13.3-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 360))
+Processing ./threadpoolctl-3.5.0-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 362))
+Processing ./tiktoken-0.8.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 364))
+Processing ./tokenizers-0.20.1-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 366))
+Processing /gpfs/projects/etur76/flashinfer-repro/wheels/torch-2.4.0+cu124-cp311-cp311-linux_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 370))
+Processing ./torchao-0.6.1-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 378))
+Processing ./torchvision-0.19.0+cu124-cp311-cp311-linux_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 380))
+Processing ./tqdm-4.66.5-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 382))
+Processing ./transformers-4.45.2-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 393))
+Processing /gpfs/projects/etur76/flashinfer-repro/wheels/triton-3.0.0-1-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 395))
+Processing ./typing_extensions-4.12.2-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 397))
+Processing ./tzdata-2024.2-py2.py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 408))
+Processing ./urllib3-2.2.3-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 410))
+Processing ./uvicorn-0.32.0-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 414))
+Processing ./uvloop-0.21.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 418))
+Processing ./vllm-0.5.5-cp38-abi3-manylinux1_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 422))
+Processing ./vllm_flash_attn-2.6.1-cp311-cp311-manylinux1_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 426))
+Processing ./watchfiles-0.24.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 428))
+Processing ./websockets-13.1-cp311-cp311-manylinux_2_5_x86_64.manylinux1_x86_64.manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 430))
+Processing ./xformers-0.0.27.post2-cp311-cp311-manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 432))
+Processing ./xxhash-3.5.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 434))
+Processing ./yarl-1.16.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 436))
+Processing ./zipp-3.20.2-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 438))
+Processing ./zmq-0.0.0-py3-none-any.whl (from -r /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/sglang_req.lock (line 440))
+Installing collected packages: torchao, sentencepiece, pytz, pyairports, py-cpuinfo, nvidia-ml-py, mpmath, zipp, xxhash, websockets, uvloop, urllib3, tzdata, typing-extensions, tqdm, threadpoolctl, sympy, sniffio, six, safetensors, rpds-py, regex, pyzmq, pyyaml, python-multipart, python-dotenv, pycparser, pycountry, psutil, protobuf, propcache, prometheus-client, platformdirs, pillow, packaging, orjson, nvidia-nvtx-cu12, nvidia-nvjitlink-cu12, nvidia-nccl-cu12, nvidia-curand-cu12, nvidia-cufft-cu12, nvidia-cuda-runtime-cu12, nvidia-cuda-nvrtc-cu12, nvidia-cuda-cupti-cu12, nvidia-cublas-cu12, numpy, networkx, nest-asyncio, multidict, msgspec, msgpack, markupsafe, llvmlite, lark, joblib, jiter, interegular, idna, httptools, hf-transfer, h11, fsspec, frozenlist, filelock, distro, diskcache, dill, decorator, cloudpickle, click, charset-normalizer, certifi, audioread, attrs, annotated-types, aiohappyeyeballs, zmq, yarl, uvicorn, triton, soxr, scipy, requests, referencing, python-dateutil, pydantic-core, pyarrow, nvidia-cusparse-cu12, nvidia-cudnn-cu12, numba, multiprocess, lazy-loader, jinja2, importlib-metadata, httpcore, gguf, decord, cffi, anyio, aiosignal, watchfiles, tiktoken, starlette, soundfile, sglang, scikit-learn, pydantic, pooch, pandas, nvidia-cusolver-cu12, modelscope, jsonschema-specifications, huggingface-hub, httpx, aiohttp, torch, tokenizers, prometheus-fastapi-instrumentator, openai, lm-format-enforcer, librosa, jsonschema, fastapi, xformers, vllm-flash-attn, transformers, torchvision, ray, datasets, outlines, vllm
+  Attempting uninstall: packaging
+    Found existing installation: packaging 26.3
+    Uninstalling packaging-26.3:
+      Successfully uninstalled packaging-26.3
+Successfully installed aiohappyeyeballs-2.4.3 aiohttp-3.10.10 aiosignal-1.3.1 annotated-types-0.7.0 anyio-4.6.2.post1 attrs-24.2.0 audioread-3.0.1 certifi-2024.8.30 cffi-1.17.1 charset-normalizer-3.4.0 click-8.1.7 cloudpickle-3.1.0 datasets-3.0.2 decorator-5.1.1 decord-0.6.0 dill-0.3.8 diskcache-5.6.3 distro-1.9.0 fastapi-0.115.3 filelock-3.16.1 frozenlist-1.5.0 fsspec-2024.9.0 gguf-0.9.1 h11-0.14.0 hf-transfer-0.1.8 httpcore-1.0.6 httptools-0.6.4 httpx-0.27.2 huggingface-hub-0.26.1 idna-3.10 importlib-metadata-8.5.0 interegular-0.3.3 jinja2-3.1.4 jiter-0.6.1 joblib-1.4.2 jsonschema-4.23.0 jsonschema-specifications-2024.10.1 lark-1.2.2 lazy-loader-0.4 librosa-0.10.2.post1 llvmlite-0.43.0 lm-format-enforcer-0.10.6 markupsafe-3.0.2 modelscope-1.19.2 mpmath-1.3.0 msgpack-1.1.0 msgspec-0.18.6 multidict-6.1.0 multiprocess-0.70.16 nest-asyncio-1.6.0 networkx-3.4.2 numba-0.60.0 numpy-1.26.4 nvidia-cublas-cu12-12.4.2.65 nvidia-cuda-cupti-cu12-12.4.99 nvidia-cuda-nvrtc-cu12-12.4.99 nvidia-cuda-runtime-cu12-12.4.99 nvidia-cudnn-cu12-9.1.0.70 nvidia-cufft-cu12-11.2.0.44 nvidia-curand-cu12-10.3.5.119 nvidia-cusolver-cu12-11.6.0.99 nvidia-cusparse-cu12-12.3.0.142 nvidia-ml-py-12.560.30 nvidia-nccl-cu12-2.20.5 nvidia-nvjitlink-cu12-12.4.99 nvidia-nvtx-cu12-12.4.99 openai-1.52.2 orjson-3.10.10 outlines-0.0.46 packaging-24.1 pandas-2.2.3 pillow-11.0.0 platformdirs-4.3.6 pooch-1.8.2 prometheus-client-0.21.0 prometheus-fastapi-instrumentator-7.0.0 propcache-0.2.0 protobuf-5.28.3 psutil-6.1.0 py-cpuinfo-9.0.0 pyairports-0.0.1 pyarrow-17.0.0 pycountry-24.6.1 pycparser-2.22 pydantic-2.9.2 pydantic-core-2.23.4 python-dateutil-2.9.0.post0 python-dotenv-1.0.1 python-multipart-0.0.12 pytz-2024.2 pyyaml-6.0.2 pyzmq-26.2.0 ray-2.38.0 referencing-0.35.1 regex-2024.9.11 requests-2.32.3 rpds-py-0.20.0 safetensors-0.4.5 scikit-learn-1.5.2 scipy-1.14.1 sentencepiece-0.2.0 sglang-0.3.4 six-1.16.0 sniffio-1.3.1 soundfile-0.12.1 soxr-0.5.0.post1 starlette-0.41.0 sympy-1.13.3 threadpoolctl-3.5.0 tiktoken-0.8.0 tokenizers-0.20.1 torch-2.4.0+cu124 torchao-0.6.1 torchvision-0.19.0+cu124 tqdm-4.66.5 transformers-4.45.2 triton-3.0.0 typing-extensions-4.12.2 tzdata-2024.2 urllib3-2.2.3 uvicorn-0.32.0 uvloop-0.21.0 vllm-0.5.5 vllm-flash-attn-2.6.1 watchfiles-0.24.0 websockets-13.1 xformers-0.0.27.post2 xxhash-3.5.0 yarl-1.16.0 zipp-3.20.2 zmq-0.0.0
+Looking in links: /gpfs/projects/etur76/flashinfer-repro/wheels
+Processing ./flashinfer-0.2.0.post1+cu124torch2.4-cp311-cp311-linux_x86_64.whl
+Installing collected packages: flashinfer
+Successfully installed flashinfer-0.2.0.post1+cu124torch2.4
+patched /gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/sglang/srt/layers/attention/flashinfer_backend.py
+Traceback (most recent call last):
+  File "<stdin>", line 1, in <module>
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/vllm/__init__.py", line 6, in <module>
+    from vllm.entrypoints.llm import LLM
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/vllm/entrypoints/llm.py", line 15, in <module>
+    from vllm.model_executor.guided_decoding import (
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/vllm/model_executor/guided_decoding/__init__.py", line 8, in <module>
+    from vllm.model_executor.guided_decoding.outlines_decoding import (
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/vllm/model_executor/guided_decoding/outlines_decoding.py", line 15, in <module>
+    from vllm.model_executor.guided_decoding.outlines_logits_processors import (
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/vllm/model_executor/guided_decoding/outlines_logits_processors.py", line 25, in <module>
+    from outlines import grammars
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/outlines/__init__.py", line 2, in <module>
+    import outlines.generate
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/outlines/generate/__init__.py", line 2, in <module>
+    from .cfg import cfg
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/outlines/generate/cfg.py", line 3, in <module>
+    from outlines.fsm.guide import CFGGuide
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/outlines/fsm/guide.py", line 8, in <module>
+    from outlines.caching import cache
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/outlines/caching.py", line 8, in <module>
+    from diskcache import Cache, Disk
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/diskcache/__init__.py", line 8, in <module>
+    from .core import (
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/diskcache/core.py", line 14, in <module>
+    import sqlite3
+  File "/apps/ACC/PYTHON/3.11.5/GCC/lib/python3.11/sqlite3/__init__.py", line 57, in <module>
+    from sqlite3.dbapi2 import *
+  File "/apps/ACC/PYTHON/3.11.5/GCC/lib/python3.11/sqlite3/dbapi2.py", line 27, in <module>
+    from _sqlite3 import *
+ImportError: /apps/ACC/PYTHON/3.11.5/GCC/lib/python3.11/lib-dynload/_sqlite3.cpython-311-x86_64-linux-gnu.so: undefined symbol: sqlite3_deserialize

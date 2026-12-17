@@ -1,0 +1,45 @@
+== flashinfer up after 105 s
+{"text":" a city of romance, art, fashion, and cuisine. Paris is a must-visit destination for anyone who loves history, architecture, and culture. From the iconic Eiffel Tower to the world-famous Louvre Museum, Paris has","meta_info":{"prompt_tokens":6,"completion_tokens":48,"completion_tokens_wo_jump_forward":48,"cached_tokens":3,"finish_reason":{"type":"length","length":48},"id":"ae897f22e64648b1adcef86ad12e6b6c"},"index":0}
+{"text":" \n\nAttention is a mechanism in a transformer that allows the model to weigh the importance of different input elements relative to each other, enabling it to focus on the most relevant information when generating output. \n\nIs the attention mechanism a key component of the","meta_info":{"prompt_tokens":13,"completion_tokens":48,"completion_tokens_wo_jump_forward":48,"cached_tokens":1,"finish_reason":{"type":"length","length":48},"id":"9efe1c1f16d44c3994e5065e2d516ba7"},"index":0}
+/scratch/slurm/job49976195/slurm_script: line 22: 3634708 Killed                  python -m sglang.launch_server --model-path $MODEL --dtype float16 --attention-backend $B --host 127.0.0.1 --port $PORT > $OUT/server_${VENV}_${B}.log 2>&1
+/scratch/slurm/job49976195/slurm_script: line 22: kill: (3634708) - No such process
+    self.model = get_model(
+                 ^^^^^^^^^^
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/vllm/model_executor/model_loader/__init__.py", line 19, in get_model
+    return loader.load_model(model_config=model_config,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/vllm/model_executor/model_loader/loader.py", line 341, in load_model
+    model = _initialize_model(model_config, self.load_config,
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/vllm/model_executor/model_loader/loader.py", line 170, in _initialize_model
+    return build_model(
+           ^^^^^^^^^^^^
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/vllm/model_executor/model_loader/loader.py", line 155, in build_model
+    return model_class(config=hf_config,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/sglang/srt/models/llama.py", line 303, in __init__
+    self.model = LlamaModel(config, quant_config=quant_config)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/sglang/srt/models/llama.py", line 259, in __init__
+    [
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/sglang/srt/models/llama.py", line 260, in <listcomp>
+    LlamaDecoderLayer(
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/sglang/srt/models/llama.py", line 207, in __init__
+    self.mlp = LlamaMLP(
+               ^^^^^^^^^
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/sglang/srt/models/llama.py", line 58, in __init__
+    self.gate_up_proj = MergedColumnParallelLinear(
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/sglang/srt/layers/linear.py", line 430, in __init__
+    super().__init__(
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/sglang/srt/layers/linear.py", line 306, in __init__
+    self.quant_method.create_weights(
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/vllm/model_executor/layers/linear.py", line 118, in create_weights
+    weight = Parameter(torch.empty(sum(output_partition_sizes),
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/gpfs/projects/etur76/flashinfer-repro/env/sglang/lib/python3.11/site-packages/torch/utils/_device.py", line 79, in __torch_function__
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 224.00 MiB. GPU 0 has a total capacity of 63.29 GiB of which 105.12 MiB is free. Process 3634301 has 59.03 GiB memory in use. Including non-PyTorch memory, this process has 4.14 GiB memory in use. Of the allocated memory 3.53 GiB is allocated by PyTorch, and 17.91 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)
+
+[rank0]:W1210 21:34:37.128000 140555086460480 torch/_inductor/compile_worker/subproc_pool.py:126] SubprocPool unclean exit
