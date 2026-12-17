@@ -1,0 +1,15 @@
+job 49976479 node as02r2b04 tag sglang__flashinfer__variable__default backend flashinfer dataset variable rates '1 2 3 4 5 6 8 10 12' reps 3 extra ''
+name, memory.total [MiB], clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+NVIDIA H100, 65247 MiB, 1980 MHz, 1593 MHz, 700.00 W
+torch 2.4.0+cu124 sglang 0.3.4 flashinfer 0.2.0.post1+cu124torch2.4 vllm 0.5.5 triton 3.0.0
+
+server up after ~70 s
+[2026-12-10 21:40:38 TP0] Capture cuda graph begin. This can take up to several minutes.
+[2026-12-10 21:40:44 TP0] max_total_num_tokens=328846, max_prefill_tokens=16384, max_running_requests=2049, context_len=131072
+warmup
+#Output tokens: 9881;Successful requests: 64 ;Benchmark duration (s): 18.26 ;Request throughput (req/s): 3.51 ;Output token throughput (tok/s): 541.21 ;Median TTFT (ms): 50.77 ;P99 TTFT (ms): 85.73 ;Median TPOT (ms): 15.71 ;Median ITL (ms): 13.47 ;P99 ITL (ms): 68.42 ;
+rep 1 rate 1 n 300 : #Output tokens: 49195;Successful requests: 300 ;Benchmark duration (s): 321.85 ;Request throughput (req/s): 0.93 ;Output token throughput (tok/s): 152.85 ;Median TTFT (ms): 49.64 ;P99 TTFT (ms): 75.01 ;Median TPOT (ms): 13.03 ;Median ITL (ms): 12.57 ;P99 ITL (ms): 42.13 ;
+rep 1 rate 2 n 300 : #Output tokens: 49195;Successful requests: 300 ;Benchmark duration (s): 162.24 ;Request throughput (req/s): 1.85 ;Output token throughput (tok/s): 303.23 ;Median TTFT (ms): 53.12 ;P99 TTFT (ms): 88.04 ;Median TPOT (ms): 13.87 ;Median ITL (ms): 12.82 ;P99 ITL (ms): 62.99 ;
+rep 1 rate 3 n 300 : #Output tokens: 49195;Successful requests: 175 ;Benchmark duration (s): 106.92 ;Request throughput (req/s): 1.64 ;Output token throughput (tok/s): 267.87 ;Median TTFT (ms): 54.32 ;P99 TTFT (ms): 89.40 ;Median TPOT (ms): 14.94 ;Median ITL (ms): 13.18 ;P99 ITL (ms): 69.48 ;/scratch/slurm/job49976479/slurm_script: line 49: 2909776 Killed                  setsid python -m sglang.launch_server --model-path $MODEL --dtype float16 --attention-backend $BACKEND --host 127.0.0.1 --port $PORT --log-level info $EXTRA_SERVER_ARGS > $OUT/server_${SLURM_JOB_ID}.log 2>&1
+
+rep 1 rate 4 n 400 : #Output tokens: 65115;
