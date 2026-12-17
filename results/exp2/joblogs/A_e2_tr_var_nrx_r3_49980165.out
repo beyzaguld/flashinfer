@@ -1,0 +1,22 @@
+job 49980165 node as03r3b26 tag sglang__triton__variable__noradix backend triton dataset variable rates '1 2 3 4 5 6 8 10 12 14 16' reps 3 extra '--disable-radix-cache'
+name, memory.total [MiB], clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+NVIDIA H100, 65247 MiB, 1980 MHz, 1593 MHz, 700.00 W
+torch 2.4.0+cu124 sglang 0.3.4 flashinfer 0.2.0.post1+cu124torch2.4 vllm 0.5.5 triton 3.0.0
+server start #1 up after ~55 s
+
+[2026-12-10 23:13:05 TP0] Capture cuda graph begin. This can take up to several minutes.
+[2026-12-10 23:13:12 TP0] max_total_num_tokens=328846, max_prefill_tokens=16384, max_running_requests=2049, context_len=131072
+warmup
+#Output tokens: 9881;Successful requests: 64 ;Benchmark duration (s): 18.93 ;Request throughput (req/s): 3.38 ;Output token throughput (tok/s): 522.06 ;Median TTFT (ms): 50.97 ;P99 TTFT (ms): 105.01 ;Median TPOT (ms): 22.34 ;Median ITL (ms): 18.96 ;P99 ITL (ms): 76.45 ;
+rep 3 rate 1 n 300 : #Output tokens: 46534;Successful requests: 300 ;Benchmark duration (s): 292.11 ;Request throughput (req/s): 1.03 ;Output token throughput (tok/s): 159.30 ;Median TTFT (ms): 50.48 ;P99 TTFT (ms): 78.55 ;Median TPOT (ms): 14.05 ;Median ITL (ms): 13.64 ;P99 ITL (ms): 44.64 ;
+rep 3 rate 2 n 300 : #Output tokens: 46534;Successful requests: 300 ;Benchmark duration (s): 147.76 ;Request throughput (req/s): 2.03 ;Output token throughput (tok/s): 314.92 ;Median TTFT (ms): 50.93 ;P99 TTFT (ms): 95.62 ;Median TPOT (ms): 16.80 ;Median ITL (ms): 15.48 ;P99 ITL (ms): 68.02 ;
+rep 3 rate 3 n 300 : #Output tokens: 46534;Successful requests: 300 ;Benchmark duration (s): 99.92 ;Request throughput (req/s): 3.00 ;Output token throughput (tok/s): 465.73 ;Median TTFT (ms): 54.51 ;P99 TTFT (ms): 104.08 ;Median TPOT (ms): 20.81 ;Median ITL (ms): 18.67 ;P99 ITL (ms): 78.77 ;
+rep 3 rate 4 n 400 : #Output tokens: 64349;Successful requests: 400 ;Benchmark duration (s): 100.85 ;Request throughput (req/s): 3.97 ;Output token throughput (tok/s): 638.06 ;Median TTFT (ms): 57.20 ;P99 TTFT (ms): 128.23 ;Median TPOT (ms): 24.68 ;Median ITL (ms): 21.90 ;P99 ITL (ms): 98.81 ;
+rep 3 rate 5 n 500 : #Output tokens: 80861;Successful requests: 500 ;Benchmark duration (s): 110.49 ;Request throughput (req/s): 4.53 ;Output token throughput (tok/s): 731.83 ;Median TTFT (ms): 58.28 ;P99 TTFT (ms): 127.12 ;Median TPOT (ms): 28.30 ;Median ITL (ms): 22.70 ;P99 ITL (ms): 109.73 ;
+rep 3 rate 6 n 600 : #Output tokens: 96807;Successful requests: 600 ;Benchmark duration (s): 102.43 ;Request throughput (req/s): 5.86 ;Output token throughput (tok/s): 945.10 ;Median TTFT (ms): 66.08 ;P99 TTFT (ms): 162.68 ;Median TPOT (ms): 41.90 ;Median ITL (ms): 33.27 ;P99 ITL (ms): 154.70 ;
+rep 3 rate 8 n 800 : #Output tokens: 127566;Successful requests: 800 ;Benchmark duration (s): 104.64 ;Request throughput (req/s): 7.64 ;Output token throughput (tok/s): 1219.04 ;Median TTFT (ms): 83.73 ;P99 TTFT (ms): 279.54 ;Median TPOT (ms): 95.71 ;Median ITL (ms): 77.69 ;P99 ITL (ms): 326.73 ;
+rep 3 rate 10 n 1000 : #Output tokens: 161214;Successful requests: 1000 ;Benchmark duration (s): 105.67 ;Request throughput (req/s): 9.46 ;Output token throughput (tok/s): 1525.65 ;Median TTFT (ms): 94.29 ;P99 TTFT (ms): 238.39 ;Median TPOT (ms): 96.63 ;Median ITL (ms): 83.84 ;P99 ITL (ms): 345.84 ;
+rep 3 rate 12 n 1200 : #Output tokens: 191291;Successful requests: 1200 ;Benchmark duration (s): 107.57 ;Request throughput (req/s): 11.16 ;Output token throughput (tok/s): 1778.30 ;Median TTFT (ms): 88.16 ;P99 TTFT (ms): 304.40 ;Median TPOT (ms): 89.17 ;Median ITL (ms): 64.00 ;P99 ITL (ms): 395.88 ;
+rep 3 rate 14 n 1400 : #Output tokens: 221977;Successful requests: 1400 ;Benchmark duration (s): 115.12 ;Request throughput (req/s): 12.16 ;Output token throughput (tok/s): 1928.15 ;Median TTFT (ms): 88.27 ;P99 TTFT (ms): 287.37 ;Median TPOT (ms): 90.32 ;Median ITL (ms): 47.40 ;P99 ITL (ms): 421.58 ;
+rep 3 rate 16 n 1600 : #Output tokens: 255541;Successful requests: 1600 ;Benchmark duration (s): 122.70 ;Request throughput (req/s): 13.04 ;Output token throughput (tok/s): 2082.60 ;Median TTFT (ms): 2844.70 ;P99 TTFT (ms): 8147.05 ;Median TPOT (ms): 107.09 ;Median ITL (ms): 93.45 ;P99 ITL (ms): 284.42 ;
+EXP2_DONE

@@ -1,0 +1,23 @@
+job 49979054 node as01r1b19 tag sglang__flashinfer__sharegpt__noradix backend flashinfer dataset sharegpt rates '1 2 4 6 8 10 14 16 24 32 40' reps 3 extra '--disable-radix-cache'
+name, memory.total [MiB], clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+NVIDIA H100, 65247 MiB, 1980 MHz, 1593 MHz, 700.00 W
+torch 2.4.0+cu124 sglang 0.3.4 flashinfer 0.2.0.post1+cu124torch2.4 vllm 0.5.5 triton 3.0.0
+server start #1 up after ~90 s
+
+[2026-12-10 22:50:21 TP0] Capture cuda graph begin. This can take up to several minutes.
+[2026-12-10 22:50:28 TP0] max_total_num_tokens=328846, max_prefill_tokens=16384, max_running_requests=2049, context_len=131072
+warmup
+#Output tokens: 11226;Successful requests: 64 ;Benchmark duration (s): 20.66 ;Request throughput (req/s): 3.10 ;Output token throughput (tok/s): 543.33 ;Median TTFT (ms): 31.28 ;P99 TTFT (ms): 43.57 ;Median TPOT (ms): 13.68 ;Median ITL (ms): 12.80 ;P99 ITL (ms): 36.57 ;
+rep 1 rate 1 n 300 : #Output tokens: 58269;Successful requests: 300 ;Benchmark duration (s): 314.20 ;Request throughput (req/s): 0.95 ;Output token throughput (tok/s): 185.45 ;Median TTFT (ms): 29.75 ;P99 TTFT (ms): 44.30 ;Median TPOT (ms): 12.55 ;Median ITL (ms): 12.35 ;P99 ITL (ms): 33.12 ;
+rep 1 rate 2 n 300 : #Output tokens: 58269;Successful requests: 300 ;Benchmark duration (s): 161.89 ;Request throughput (req/s): 1.85 ;Output token throughput (tok/s): 359.92 ;Median TTFT (ms): 30.87 ;P99 TTFT (ms): 54.87 ;Median TPOT (ms): 13.03 ;Median ITL (ms): 12.60 ;P99 ITL (ms): 33.78 ;
+rep 1 rate 4 n 400 : #Output tokens: 71846;Successful requests: 400 ;Benchmark duration (s): 106.29 ;Request throughput (req/s): 3.76 ;Output token throughput (tok/s): 675.94 ;Median TTFT (ms): 31.97 ;P99 TTFT (ms): 50.85 ;Median TPOT (ms): 13.93 ;Median ITL (ms): 12.88 ;P99 ITL (ms): 37.95 ;
+rep 1 rate 6 n 600 : #Output tokens: 110302;Successful requests: 600 ;Benchmark duration (s): 108.67 ;Request throughput (req/s): 5.52 ;Output token throughput (tok/s): 1014.99 ;Median TTFT (ms): 31.43 ;P99 TTFT (ms): 53.04 ;Median TPOT (ms): 14.76 ;Median ITL (ms): 13.05 ;P99 ITL (ms): 42.39 ;
+rep 1 rate 8 n 800 : #Output tokens: 148856;Successful requests: 800 ;Benchmark duration (s): 107.28 ;Request throughput (req/s): 7.46 ;Output token throughput (tok/s): 1387.53 ;Median TTFT (ms): 31.77 ;P99 TTFT (ms): 55.87 ;Median TPOT (ms): 15.84 ;Median ITL (ms): 13.31 ;P99 ITL (ms): 55.76 ;
+rep 1 rate 10 n 1000 : #Output tokens: 190594;Successful requests: 1000 ;Benchmark duration (s): 108.10 ;Request throughput (req/s): 9.25 ;Output token throughput (tok/s): 1763.16 ;Median TTFT (ms): 32.92 ;P99 TTFT (ms): 58.27 ;Median TPOT (ms): 17.05 ;Median ITL (ms): 13.70 ;P99 ITL (ms): 63.56 ;
+rep 1 rate 14 n 1400 : #Output tokens: 261861;Successful requests: 1400 ;Benchmark duration (s): 118.40 ;Request throughput (req/s): 11.82 ;Output token throughput (tok/s): 2211.75 ;Median TTFT (ms): 33.34 ;P99 TTFT (ms): 59.66 ;Median TPOT (ms): 20.63 ;Median ITL (ms): 14.95 ;P99 ITL (ms): 79.38 ;
+rep 1 rate 16 n 1600 : #Output tokens: 300053;Successful requests: 1600 ;Benchmark duration (s): 113.41 ;Request throughput (req/s): 14.11 ;Output token throughput (tok/s): 2645.82 ;Median TTFT (ms): 33.79 ;P99 TTFT (ms): 60.19 ;Median TPOT (ms): 22.45 ;Median ITL (ms): 15.86 ;P99 ITL (ms): 86.39 ;
+rep 1 rate 24 n 2000 : #Output tokens: 383064;Successful requests: 2000 ;Benchmark duration (s): 111.42 ;Request throughput (req/s): 17.95 ;Output token throughput (tok/s): 3437.97 ;Median TTFT (ms): 36.76 ;P99 TTFT (ms): 70.45 ;Median TPOT (ms): 35.98 ;Median ITL (ms): 22.84 ;P99 ITL (ms): 126.47 ;
+rep 1 rate 32 n 2000 : #Output tokens: 383064;Successful requests: 2000 ;Benchmark duration (s): 93.59 ;Request throughput (req/s): 21.37 ;Output token throughput (tok/s): 4093.14 ;Median TTFT (ms): 38.81 ;P99 TTFT (ms): 216.36 ;Median TPOT (ms): 55.90 ;Median ITL (ms): 32.27 ;P99 ITL (ms): 202.63 ;
+rep 1 rate 40 n 2000 : #Output tokens: 383064;Successful requests: 2000 ;Benchmark duration (s): 84.07 ;Request throughput (req/s): 23.79 ;Output token throughput (tok/s): 4556.53 ;Median TTFT (ms): 42.46 ;P99 TTFT (ms): 239.55 ;Median TPOT (ms): 70.36 ;Median ITL (ms): 40.84 ;P99 ITL (ms): 275.65 ;
+rep 2 rate 1 n 300 : [2026-12-10T23:17:34.744] error: *** JOB 49979054 ON as01r1b19 CANCELLED AT 2026-12-10T23:17:34 DUE to SIGNAL Terminated ***
+/scratch/slurm/job49979054/slurm_script: line 48: 2519096 Killed                  setsid python -m sglang.launch_server --model-path $MODEL --dtype float16 --attention-backend $BACKEND --host 127.0.0.1 --port $PORT --log-level info $EXTRA_SERVER_ARGS > $SLOG 2>&1
