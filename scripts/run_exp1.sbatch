@@ -28,4 +28,10 @@ if [[ $PART == all || $PART == pagesize ]]; then
   python bench/bench_fig8.py --out $OUT/fig8_page1.csv --modes decode --batch-sizes 16 --mean-lens 1024 --seeds 10 --page-size 1 --iters 50
 fi
 
+if [[ $PART == all || $PART == sweep ]]; then
+  # (3) Extension of the "limited kernel benchmarks" weakness: batch size x mean length sweep
+  SWEEP_BS=${SWEEP_BS:-1,4,16,64,128}
+  python bench/bench_fig8.py --out $OUT/sweep_bs${SWEEP_BS//,/_}.csv --batch-sizes $SWEEP_BS --mean-lens 256,1024,4096 \
+      --seeds 3 --iters 20 --wall 0 --max-prefill-tokens 300000
+fi
 echo EXP1_DONE
