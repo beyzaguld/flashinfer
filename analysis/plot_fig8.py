@@ -118,6 +118,81 @@ def plot_prefill(df, outdir, util_col="flops_util", tag=""):
     plt.close(fig)
 
 
+def plot_all_kernels(df, outdir, tag=""):
+    """Every kernel variant separately (no best-of), decode + prefill."""
+    panels = [("decode", h, "bw_util") for h in HEADS] + [("prefill", "MHA", "flops_util")]
+    fig, axes = plt.subplots(1, 4, figsize=(20, 4.5))
+    for ax, (mode, h, m) in zip(axes, panels):
+        d = df[(df["mode"] == mode) & (df.heads == h)]
+        if d.empty:
+            continue
+        a = agg(d, m)
+        ks = sorted(a.kernel.unique(), key=lambda k: (not k.startswith("FlashInfer"), k))
+        x = np.arange(3)
+        w = 0.8 / len(ks)
+        cmap = plt.get_cmap("tab10")
+        for i, k in enumerate(ks):
+            r = a[a.kernel == k].set_index("dist").reindex(DISTS)
+            ax.bar(x + (i - (len(ks) - 1) / 2) * w, r["mean"] * 100, w, yerr=r["std"] * 100,
+                   label=k, color=cmap(i), capsize=2)
+        ax.set_xticks(x)
+        ax.set_xticklabels([s.capitalize() for s in DISTS])
+        ax.set_title(f"{mode} {h}")
+        ax.set_ylabel("BW util (%)" if m == "bw_util" else "FLOPs util (%)")
+        ax.grid(axis="y", alpha=0.3)
+        ax.legend(fontsize=7)
+    fig.tight_layout()
+    fig.savefig(os.path.join(outdir, f"all_kernels{tag}.png"), dpi=160)
+    plt.close(fig)
+
+
+def summary_table(df, path):
+    lines = []
+    lines.append("| Mode | Heads | Dist | " + " | ".join(["kernel", "time (us)", "util (%)", "max |err|"]) + " |")
+    lines.append("|---|---|---|---|---|---|---|")
+    for mode, m in [("decode", "bw_util"), ("prefill", "flops_util")]:
+        d = df[df["mode"] == mode]
+        for h in HEADS:
+            for dist in DISTS:
+                s = d[(d.heads == h) & (d.dist == dist)]
+                if s.empty:
+                    continue
+                g = s.groupby("kernel").agg(t=("time_ms", "mean"), u=(m, "mean"), e=("max_abs_err", "max"))
+                g = g.sort_values("u", ascending=False)
+                for k, r in g.iterrows():
+                    lines.append(f"| {mode} | {h} | {dist} | {k} | {r.t*1e3:.1f} | {r.u*100:.1f} | {r.e:.1e} |")
+    open(path, "w").write("\n".join(lines) + "\n")
+
+
+def paper_comparison(df, path):
+    rows = []
+    for h in HEADS:
+        d = df[(df["mode"] == "decode") & (df.heads == h)]
+        if d.empty:
+            continue
+        fi = best_of(d, [k for k in d.kernel.unique() if k.startswith("FlashInfer")], "bw_util")
+        fa = best_of(d, [k for k in d.kernel.unique() if k.startswith("FA")], "bw_util")
+        for i, s in enumerate(DISTS):
+            rows.append(dict(mode="decode", heads=h, dist=s,
+                             ours_FI=fi.loc[s, "mean"] * 100, ours_FA=fa.loc[s, "mean"] * 100,
+                             ours_ratio=fi.loc[s, "mean"] / fa.loc[s, "mean"],
+                             paper_FI=PAPER_DECODE[h]["FlashInfer"][i], paper_FA=PAPER_DECODE[h]["FlashAttention"][i],
+                             paper_ratio=PAPER_DECODE[h]["FlashInfer"][i] / PAPER_DECODE[h]["FlashAttention"][i]))
+    d = df[df["mode"] == "prefill"]
+    if not d.empty:
+        fi = best_of(d, [k for k in d.kernel.unique() if k.startswith("FlashInfer")], "flops_util")
+        fa = best_of(d, [k for k in d.kernel.unique() if k.startswith("FA")], "flops_util")
+        for i, s in enumerate(DISTS):
+            rows.append(dict(mode="prefill", heads="MHA", dist=s,
+                             ours_FI=fi.loc[s, "mean"] * 100, ours_FA=fa.loc[s, "mean"] * 100,
+                             ours_ratio=fi.loc[s, "mean"] / fa.loc[s, "mean"],
+                             paper_FI=PAPER_PREFILL["FlashInfer"][i], paper_FA=PAPER_PREFILL["FlashAttention"][i],
+                             paper_ratio=PAPER_PREFILL["FlashInfer"][i] / PAPER_PREFILL["FlashAttention"][i]))
+    t = pd.DataFrame(rows)
+    t.to_csv(path, index=False)
+    return t
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", default="results")
@@ -128,6 +203,19 @@ def main():
     df = pd.read_csv(main_csv)
     plot_decode(df, a.out)
     plot_prefill(df, a.out)
+    plot_decode(df, a.out, "bw_util_h100sxm", "_vs_h100sxm_datasheet")
+    if "flops_util_h100sxm" in df:
+        plot_prefill(df, a.out, "flops_util_h100sxm", "_vs_h100sxm_datasheet")
+    plot_all_kernels(df, a.out)
+    summary_table(df, os.path.join(a.out, "summary_main.md"))
+    t = paper_comparison(df, os.path.join(a.out, "paper_comparison.csv"))
+    print(t.round(2).to_string())
+    p1 = os.path.join(a.results, "fig8_page1.csv")
+    if os.path.exists(p1):
+        d1 = pd.read_csv(p1)
+        plot_decode(d1, a.out, tag="_page1")
+        plot_all_kernels(d1, a.out, tag="_page1")
+        summary_table(d1, os.path.join(a.out, "summary_page1.md"))
 
 
 if __name__ == "__main__":
