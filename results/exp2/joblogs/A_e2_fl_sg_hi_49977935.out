@@ -1,0 +1,28 @@
+job 49977935 node as01r1b05 tag sglang__flashinfer__sharegpt__default backend flashinfer dataset sharegpt rates '24 28 32 40' reps 3 extra ''
+name, memory.total [MiB], clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+NVIDIA H100, 65247 MiB, 1980 MHz, 1593 MHz, 700.00 W
+torch 2.4.0+cu124 sglang 0.3.4 flashinfer 0.2.0.post1+cu124torch2.4 vllm 0.5.5 triton 3.0.0
+server start #1 up after ~35 s
+
+[2026-12-10 22:12:04 TP0] Capture cuda graph begin. This can take up to several minutes.
+[2026-12-10 22:12:10 TP0] max_total_num_tokens=328846, max_prefill_tokens=16384, max_running_requests=2049, context_len=131072
+warmup
+#Output tokens: 11226;Successful requests: 64 ;Benchmark duration (s): 20.62 ;Request throughput (req/s): 3.10 ;Output token throughput (tok/s): 544.33 ;Median TTFT (ms): 30.00 ;P99 TTFT (ms): 45.37 ;Median TPOT (ms): 13.69 ;Median ITL (ms): 12.82 ;P99 ITL (ms): 34.37 ;
+rep 1 rate 24 n 2000 : #Output tokens: 383064;Successful requests: 2000 ;Benchmark duration (s): 111.47 ;Request throughput (req/s): 17.94 ;Output token throughput (tok/s): 3436.33 ;Median TTFT (ms): 36.33 ;P99 TTFT (ms): 102.39 ;Median TPOT (ms): 36.15 ;Median ITL (ms): 22.92 ;P99 ITL (ms): 133.17 ;
+rep 1 rate 28 n 2000 : #Output tokens: 383064;Successful requests: 2000 ;Benchmark duration (s): 102.38 ;Request throughput (req/s): 19.54 ;Output token throughput (tok/s): 3741.74 ;Median TTFT (ms): 39.56 ;P99 TTFT (ms): 128.66 ;Median TPOT (ms): 51.89 ;Median ITL (ms): 30.76 ;P99 ITL (ms): 179.86 ;
+rep 1 rate 32 n 2000 : #Output tokens: 383064;Successful requests: 2000 ;Benchmark duration (s): 94.20 ;Request throughput (req/s): 21.23 ;Output token throughput (tok/s): 4066.55 ;Median TTFT (ms): 39.66 ;P99 TTFT (ms): 118.28 ;Median TPOT (ms): 58.10 ;Median ITL (ms): 33.99 ;P99 ITL (ms): 211.18 ;
+rep 1 rate 40 n 2000 : #Output tokens: 383064;Successful requests: 2000 ;Benchmark duration (s): 85.23 ;Request throughput (req/s): 23.47 ;Output token throughput (tok/s): 4494.57 ;Median TTFT (ms): 43.09 ;P99 TTFT (ms): 266.47 ;Median TPOT (ms): 72.14 ;Median ITL (ms): 44.24 ;P99 ITL (ms): 281.87 ;
+rep 2 rate 24 n 2000 : #Output tokens: 377270;Successful requests: 2000 ;Benchmark duration (s): 96.77 ;Request throughput (req/s): 20.67 ;Output token throughput (tok/s): 3898.78 ;Median TTFT (ms): 36.77 ;P99 TTFT (ms): 89.63 ;Median TPOT (ms): 38.11 ;Median ITL (ms): 24.13 ;P99 ITL (ms): 148.84 ;
+rep 2 rate 28 n 2000 : #Output tokens: 377270;Successful requests: 506 ;Benchmark duration (s): 71.05 ;Request throughput (req/s): 7.12 ;Output token throughput (tok/s): 753.31 ;Median TTFT (ms): 36.54 ;P99 TTFT (ms): 77.17 ;Median TPOT (ms): 38.33 ;Median ITL (ms): 22.25 ;P99 ITL (ms): 194.16 ;/scratch/slurm/job49977935/slurm_script: line 60: 3495789 Killed                  setsid python -m sglang.launch_server --model-path $MODEL --dtype float16 --attention-backend $BACKEND --host 127.0.0.1 --port $PORT --log-level info $EXTRA_SERVER_ARGS > $SLOG 2>&1
+
+rep 2 rate 32 n 2000 : SERVER_CRASHED (see /gpfs/projects/etur76/flashinfer-repro/results/exp2/raw/sglang__flashinfer__sharegpt__default/server_49977935_s1.log) -> restarting; server start #2 up after ~40 s #Output tokens: 377270;Successful requests: 2000 ;Benchmark duration (s): 84.23 ;Request throughput (req/s): 23.74 ;Output token throughput (tok/s): 4479.10 ;Median TTFT (ms): 39.41 ;P99 TTFT (ms): 176.03 ;Median TPOT (ms): 55.37 ;Median ITL (ms): 35.61 ;P99 ITL (ms): 224.16 ;
+rep 2 rate 40 n 2000 : #Output tokens: 377270;Successful requests: 2000 ;Benchmark duration (s): 77.76 ;Request throughput (req/s): 25.72 ;Output token throughput (tok/s): 4851.55 ;Median TTFT (ms): 43.77 ;P99 TTFT (ms): 251.62 ;Median TPOT (ms): 71.37 ;Median ITL (ms): 48.91 ;P99 ITL (ms): 262.49 ;
+rep 3 rate 24 n 2000 : #Output tokens: 393709;Successful requests: 2000 ;Benchmark duration (s): 101.26 ;Request throughput (req/s): 19.75 ;Output token throughput (tok/s): 3888.10 ;Median TTFT (ms): 37.49 ;P99 TTFT (ms): 90.81 ;Median TPOT (ms): 39.64 ;Median ITL (ms): 24.46 ;P99 ITL (ms): 140.94 ;
+rep 3 rate 28 n 2000 : #Output tokens: 393709;Successful requests: 194 ;Benchmark duration (s): 73.11 ;Request throughput (req/s): 2.65 ;Output token throughput (tok/s): 153.73 ;Median TTFT (ms): 36.62 ;P99 TTFT (ms): 84.42 ;Median TPOT (ms): 34.17 ;Median ITL (ms): 18.97 ;P99 ITL (ms): 145.69 ;/scratch/slurm/job49977935/slurm_script: line 60: 3497660 Killed                  setsid python -m sglang.launch_server --model-path $MODEL --dtype float16 --attention-backend $BACKEND --host 127.0.0.1 --port $PORT --log-level info $EXTRA_SERVER_ARGS > $SLOG 2>&1
+
+rep 3 rate 32 n 2000 : SERVER_CRASHED (see /gpfs/projects/etur76/flashinfer-repro/results/exp2/raw/sglang__flashinfer__sharegpt__default/server_49977935_s2.log) -> restarting; server start #3 up after ~40 s #Output tokens: 393709;Successful requests: 2000 ;Benchmark duration (s): 88.02 ;Request throughput (req/s): 22.72 ;Output token throughput (tok/s): 4472.96 ;Median TTFT (ms): 40.10 ;P99 TTFT (ms): 214.24 ;Median TPOT (ms): 57.81 ;Median ITL (ms): 37.98 ;P99 ITL (ms): 226.16 ;
+rep 3 rate 40 n 2000 : #Output tokens: 393709;Successful requests: 2000 ;Benchmark duration (s): 80.83 ;Request throughput (req/s): 24.74 ;Output token throughput (tok/s): 4870.79 ;Median TTFT (ms): 44.01 ;P99 TTFT (ms): 270.46 ;Median TPOT (ms): 75.16 ;Median ITL (ms): 50.93 ;P99 ITL (ms): 300.78 ;
+/gpfs/projects/etur76/flashinfer-repro/results/exp2/raw/sglang__flashinfer__sharegpt__default/server_49977935_s1.log
+/gpfs/projects/etur76/flashinfer-repro/results/exp2/raw/sglang__flashinfer__sharegpt__default/server_49977935_s2.log
+NOTE: server crash(es) above
+EXP2_DONE

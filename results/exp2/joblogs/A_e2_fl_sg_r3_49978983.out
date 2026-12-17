@@ -1,0 +1,15 @@
+job 49978983 node as01r3b16 tag sglang__flashinfer__sharegpt__default backend flashinfer dataset sharegpt rates '12 14 16 20' reps 3 extra ''
+name, memory.total [MiB], clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+NVIDIA H100, 65247 MiB, 1980 MHz, 1593 MHz, 700.00 W
+torch 2.4.0+cu124 sglang 0.3.4 flashinfer 0.2.0.post1+cu124torch2.4 vllm 0.5.5 triton 3.0.0
+server start #1 up after ~55 s
+
+[2026-12-10 22:44:09 TP0] Capture cuda graph begin. This can take up to several minutes.
+[2026-12-10 22:44:16 TP0] max_total_num_tokens=328846, max_prefill_tokens=16384, max_running_requests=2049, context_len=131072
+warmup
+#Output tokens: 11226;Successful requests: 64 ;Benchmark duration (s): 20.72 ;Request throughput (req/s): 3.09 ;Output token throughput (tok/s): 541.91 ;Median TTFT (ms): 34.09 ;P99 TTFT (ms): 47.91 ;Median TPOT (ms): 13.87 ;Median ITL (ms): 12.86 ;P99 ITL (ms): 37.88 ;
+rep 3 rate 12 n 1200 : #Output tokens: 238191;Successful requests: 1200 ;Benchmark duration (s): 111.54 ;Request throughput (req/s): 10.76 ;Output token throughput (tok/s): 2135.40 ;Median TTFT (ms): 35.18 ;P99 TTFT (ms): 79.18 ;Median TPOT (ms): 19.73 ;Median ITL (ms): 14.67 ;P99 ITL (ms): 69.63 ;
+rep 3 rate 14 n 1200 : #Output tokens: 238191;Successful requests: 1200 ;Benchmark duration (s): 97.90 ;Request throughput (req/s): 12.26 ;Output token throughput (tok/s): 2432.98 ;Median TTFT (ms): 36.19 ;P99 TTFT (ms): 57.89 ;Median TPOT (ms): 22.08 ;Median ITL (ms): 15.57 ;P99 ITL (ms): 90.79 ;
+rep 3 rate 16 n 1200 : #Output tokens: 238191;Successful requests: 1200 ;Benchmark duration (s): 87.50 ;Request throughput (req/s): 13.71 ;Output token throughput (tok/s): 2722.23 ;Median TTFT (ms): 36.86 ;P99 TTFT (ms): 64.63 ;Median TPOT (ms): 24.68 ;Median ITL (ms): 16.58 ;P99 ITL (ms): 96.62 ;
+rep 3 rate 20 n 1200 : #Output tokens: 238191;Successful requests: 1200 ;Benchmark duration (s): 73.98 ;Request throughput (req/s): 16.22 ;Output token throughput (tok/s): 3219.46 ;Median TTFT (ms): 38.36 ;P99 TTFT (ms): 68.78 ;Median TPOT (ms): 32.40 ;Median ITL (ms): 20.32 ;P99 ITL (ms): 122.61 ;
+EXP2_DONE

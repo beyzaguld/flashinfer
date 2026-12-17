@@ -1,0 +1,17 @@
+job 49979014 node as01r2b31 tag sglang__flashinfer__variable__ctx4096 backend flashinfer dataset variable rates '8 10 12' reps 2 extra '--context-length 4096'
+name, memory.total [MiB], clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+NVIDIA H100, 65247 MiB, 1980 MHz, 1593 MHz, 700.00 W
+torch 2.4.0+cu124 sglang 0.3.4 flashinfer 0.2.0.post1+cu124torch2.4 vllm 0.5.5 triton 3.0.0
+server start #1 up after ~40 s
+
+[2026-12-10 22:45:43 TP0] Capture cuda graph begin. This can take up to several minutes.
+[2026-12-10 22:45:49 TP0] max_total_num_tokens=328846, max_prefill_tokens=16384, max_running_requests=4097, context_len=4096
+warmup
+#Output tokens: 9881;Successful requests: 64 ;Benchmark duration (s): 18.26 ;Request throughput (req/s): 3.50 ;Output token throughput (tok/s): 541.04 ;Median TTFT (ms): 49.37 ;P99 TTFT (ms): 88.96 ;Median TPOT (ms): 15.68 ;Median ITL (ms): 13.48 ;P99 ITL (ms): 68.30 ;
+rep 2 rate 8 n 800 : #Output tokens: 130336;Successful requests: 800 ;Benchmark duration (s): 105.59 ;Request throughput (req/s): 7.58 ;Output token throughput (tok/s): 1234.40 ;Median TTFT (ms): 60.28 ;P99 TTFT (ms): 172.10 ;Median TPOT (ms): 24.09 ;Median ITL (ms): 16.77 ;P99 ITL (ms): 153.52 ;
+rep 2 rate 10 n 1000 : #Output tokens: 160775;Successful requests: 1000 ;Benchmark duration (s): 98.68 ;Request throughput (req/s): 10.13 ;Output token throughput (tok/s): 1629.26 ;Median TTFT (ms): 67.14 ;P99 TTFT (ms): 182.83 ;Median TPOT (ms): 36.42 ;Median ITL (ms): 21.93 ;P99 ITL (ms): 240.69 ;
+rep 2 rate 12 n 1200 : #Output tokens: 192624;Successful requests: 1077 ;Benchmark duration (s): 99.27 ;Request throughput (req/s): 10.85 ;Output token throughput (tok/s): 1725.61 ;Median TTFT (ms): 71.11 ;P99 TTFT (ms): 193.83 ;Median TPOT (ms): 49.19 ;Median ITL (ms): 28.09 ;P99 ITL (ms): 297.12 ;/scratch/slurm/job49979014/slurm_script: line 60: 3961183 Killed                  setsid python -m sglang.launch_server --model-path $MODEL --dtype float16 --attention-backend $BACKEND --host 127.0.0.1 --port $PORT --log-level info $EXTRA_SERVER_ARGS > $SLOG 2>&1
+
+/gpfs/projects/etur76/flashinfer-repro/results/exp2/raw/sglang__flashinfer__variable__ctx4096/server_49979014_s1.log
+NOTE: server crash(es) above
+EXP2_DONE

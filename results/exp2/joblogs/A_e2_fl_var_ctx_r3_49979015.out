@@ -1,0 +1,24 @@
+job 49979015 node as02r1b13 tag sglang__flashinfer__variable__ctx4096 backend flashinfer dataset variable rates '2 4 6 8 10 12' reps 3 extra '--context-length 4096'
+name, memory.total [MiB], clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+NVIDIA H100, 65247 MiB, 1980 MHz, 1593 MHz, 700.00 W
+torch 2.4.0+cu124 sglang 0.3.4 flashinfer 0.2.0.post1+cu124torch2.4 vllm 0.5.5 triton 3.0.0
+server start #1 up after ~35 s
+
+[2026-12-10 22:45:42 TP0] Capture cuda graph begin. This can take up to several minutes.
+[2026-12-10 22:45:48 TP0] max_total_num_tokens=328846, max_prefill_tokens=16384, max_running_requests=4097, context_len=4096
+warmup
+#Output tokens: 9881;Successful requests: 64 ;Benchmark duration (s): 18.26 ;Request throughput (req/s): 3.50 ;Output token throughput (tok/s): 541.12 ;Median TTFT (ms): 51.81 ;P99 TTFT (ms): 88.12 ;Median TPOT (ms): 15.68 ;Median ITL (ms): 13.46 ;P99 ITL (ms): 67.94 ;
+rep 3 rate 2 n 300 : #Output tokens: 46534;Successful requests: 75 ;Benchmark duration (s): 145.42 ;Request throughput (req/s): 0.52 ;Output token throughput (tok/s): 78.01 ;Median TTFT (ms): 51.10 ;P99 TTFT (ms): 74.43 ;Median TPOT (ms): 13.59 ;Median ITL (ms): 12.72 ;P99 ITL (ms): 57.00 ;/scratch/slurm/job49979015/slurm_script: line 60: 2190189 Killed                  setsid python -m sglang.launch_server --model-path $MODEL --dtype float16 --attention-backend $BACKEND --host 127.0.0.1 --port $PORT --log-level info $EXTRA_SERVER_ARGS > $SLOG 2>&1
+
+rep 3 rate 4 n 400 : SERVER_CRASHED (see /gpfs/projects/etur76/flashinfer-repro/results/exp2/raw/sglang__flashinfer__variable__ctx4096/server_49979015_s1.log) -> restarting; server start #2 up after ~40 s #Output tokens: 64349;Successful requests: 253 ;Benchmark duration (s): 97.92 ;Request throughput (req/s): 2.58 ;Output token throughput (tok/s): 412.91 ;Median TTFT (ms): 52.27 ;P99 TTFT (ms): 117.04 ;Median TPOT (ms): 15.98 ;Median ITL (ms): 13.70 ;P99 ITL (ms): 72.21 ;/scratch/slurm/job49979015/slurm_script: line 60: 2191004 Killed                  setsid python -m sglang.launch_server --model-path $MODEL --dtype float16 --attention-backend $BACKEND --host 127.0.0.1 --port $PORT --log-level info $EXTRA_SERVER_ARGS > $SLOG 2>&1
+
+rep 3 rate 6 n 600 : SERVER_CRASHED (see /gpfs/projects/etur76/flashinfer-repro/results/exp2/raw/sglang__flashinfer__variable__ctx4096/server_49979015_s2.log) -> restarting; server start #3 up after ~40 s #Output tokens: 96807;Successful requests: 600 ;Benchmark duration (s): 100.91 ;Request throughput (req/s): 5.95 ;Output token throughput (tok/s): 959.37 ;Median TTFT (ms): 56.67 ;P99 TTFT (ms): 134.23 ;Median TPOT (ms): 19.56 ;Median ITL (ms): 14.99 ;P99 ITL (ms): 101.00 ;
+rep 3 rate 8 n 800 : #Output tokens: 127566;Successful requests: 281 ;Benchmark duration (s): 94.88 ;Request throughput (req/s): 2.96 ;Output token throughput (tok/s): 463.76 ;Median TTFT (ms): 58.60 ;P99 TTFT (ms): 215.40 ;Median TPOT (ms): 22.76 ;Median ITL (ms): 15.85 ;P99 ITL (ms): 131.04 ;/scratch/slurm/job49979015/slurm_script: line 60: 2191654 Killed                  setsid python -m sglang.launch_server --model-path $MODEL --dtype float16 --attention-backend $BACKEND --host 127.0.0.1 --port $PORT --log-level info $EXTRA_SERVER_ARGS > $SLOG 2>&1
+
+rep 3 rate 10 n 1000 : SERVER_CRASHED (see /gpfs/projects/etur76/flashinfer-repro/results/exp2/raw/sglang__flashinfer__variable__ctx4096/server_49979015_s3.log) -> restarting; server start #4 up after ~40 s #Output tokens: 161214;Successful requests: 1000 ;Benchmark duration (s): 99.73 ;Request throughput (req/s): 10.03 ;Output token throughput (tok/s): 1616.51 ;Median TTFT (ms): 66.07 ;P99 TTFT (ms): 176.79 ;Median TPOT (ms): 33.54 ;Median ITL (ms): 20.64 ;P99 ITL (ms): 232.24 ;
+rep 3 rate 12 n 1200 : #Output tokens: 191291;Successful requests: 1200 ;Benchmark duration (s): 101.44 ;Request throughput (req/s): 11.83 ;Output token throughput (tok/s): 1885.75 ;Median TTFT (ms): 72.57 ;P99 TTFT (ms): 244.15 ;Median TPOT (ms): 48.40 ;Median ITL (ms): 27.46 ;P99 ITL (ms): 309.89 ;
+/gpfs/projects/etur76/flashinfer-repro/results/exp2/raw/sglang__flashinfer__variable__ctx4096/server_49979015_s1.log
+/gpfs/projects/etur76/flashinfer-repro/results/exp2/raw/sglang__flashinfer__variable__ctx4096/server_49979015_s2.log
+/gpfs/projects/etur76/flashinfer-repro/results/exp2/raw/sglang__flashinfer__variable__ctx4096/server_49979015_s3.log
+NOTE: server crash(es) above
+EXP2_DONE

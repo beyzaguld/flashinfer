@@ -1,0 +1,14 @@
+job 49977654 node as01r1b05 tag sglang__flashinfer__sharegpt__default backend flashinfer dataset sharegpt rates '24 28 32 40' reps 3 extra ''
+name, memory.total [MiB], clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+NVIDIA H100, 65247 MiB, 1980 MHz, 1593 MHz, 700.00 W
+torch 2.4.0+cu124 sglang 0.3.4 flashinfer 0.2.0.post1+cu124torch2.4 vllm 0.5.5 triton 3.0.0
+server start #1 up after ~55 s
+
+[2026-12-10 22:05:56 TP0] Capture cuda graph begin. This can take up to several minutes.
+[2026-12-10 22:06:03 TP0] max_total_num_tokens=328846, max_prefill_tokens=16384, max_running_requests=2049, context_len=131072
+warmup
+#Output tokens: 11226;Successful requests: 64 ;Benchmark duration (s): 20.64 ;Request throughput (req/s): 3.10 ;Output token throughput (tok/s): 543.95 ;Median TTFT (ms): 29.10 ;P99 TTFT (ms): 43.76 ;Median TPOT (ms): 13.66 ;Median ITL (ms): 12.78 ;P99 ITL (ms): 34.81 ;
+rep 1 rate 24 n 2000 : #Output tokens: 383064;Successful requests: 2000 ;Benchmark duration (s): 111.63 ;Request throughput (req/s): 17.92 ;Output token throughput (tok/s): 3431.55 ;Median TTFT (ms): 36.63 ;P99 TTFT (ms): 105.89 ;Median TPOT (ms): 36.14 ;Median ITL (ms): 22.72 ;P99 ITL (ms): 122.90 ;
+rep 1 rate 28 n 2000 : #Output tokens: 383064;Successful requests: 1590 ;Benchmark duration (s): 75.15 ;Request throughput (req/s): 21.16 ;Output token throughput (tok/s): 3226.03 ;Median TTFT (ms): 37.28 ;P99 TTFT (ms): 160.07 ;Median TPOT (ms): 46.96 ;Median ITL (ms): 29.38 ;P99 ITL (ms): 170.60 ;/scratch/slurm/job49977654/slurm_script: line 60: 3492678 Killed                  setsid python -m sglang.launch_server --model-path $MODEL --dtype float16 --attention-backend $BACKEND --host 127.0.0.1 --port $PORT --log-level info $EXTRA_SERVER_ARGS > $SLOG 2>&1
+
+rep 1 rate 32 n 2000 : SERVER_CRASHED (see /gpfs/projects/etur76/flashinfer-repro/results/exp2/raw/sglang__flashinfer__sharegpt__default/server_49977654_s1.log) -> restarting; 

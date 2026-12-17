@@ -1,0 +1,15 @@
+job 49977803 node as02r2b04 tag sglang__flashinfer__sharegpt__ctx4096 backend flashinfer dataset sharegpt rates '2 4 8 12 16 20 24' reps 3 extra '--context-length 4096'
+name, memory.total [MiB], clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+NVIDIA H100, 65247 MiB, 1980 MHz, 1593 MHz, 700.00 W
+torch 2.4.0+cu124 sglang 0.3.4 flashinfer 0.2.0.post1+cu124torch2.4 vllm 0.5.5 triton 3.0.0
+server start #1 up after ~35 s
+
+[2026-12-10 22:08:06 TP0] Capture cuda graph begin. This can take up to several minutes.
+[2026-12-10 22:08:12 TP0] max_total_num_tokens=328846, max_prefill_tokens=16384, max_running_requests=4097, context_len=4096
+warmup
+#Output tokens: 11226;Successful requests: 64 ;Benchmark duration (s): 20.67 ;Request throughput (req/s): 3.10 ;Output token throughput (tok/s): 543.02 ;Median TTFT (ms): 30.03 ;P99 TTFT (ms): 43.13 ;Median TPOT (ms): 13.78 ;Median ITL (ms): 12.83 ;P99 ITL (ms): 35.13 ;
+rep 1 rate 2 n 300 : #Output tokens: 58269;Successful requests: 300 ;Benchmark duration (s): 161.96 ;Request throughput (req/s): 1.85 ;Output token throughput (tok/s): 359.78 ;Median TTFT (ms): 30.80 ;P99 TTFT (ms): 52.19 ;Median TPOT (ms): 13.10 ;Median ITL (ms): 12.68 ;P99 ITL (ms): 34.60 ;
+rep 1 rate 4 n 400 : #Output tokens: 71846;Successful requests: 400 ;Benchmark duration (s): 106.30 ;Request throughput (req/s): 3.76 ;Output token throughput (tok/s): 675.90 ;Median TTFT (ms): 31.87 ;P99 TTFT (ms): 48.72 ;Median TPOT (ms): 14.00 ;Median ITL (ms): 12.95 ;P99 ITL (ms): 38.36 ;
+rep 1 rate 8 n 800 : #Output tokens: 148856;Successful requests: 232 ;Benchmark duration (s): 101.06 ;Request throughput (req/s): 2.30 ;Output token throughput (tok/s): 408.99 ;Median TTFT (ms): 32.75 ;P99 TTFT (ms): 59.47 ;Median TPOT (ms): 15.90 ;Median ITL (ms): 13.42 ;P99 ITL (ms): 58.05 ;/scratch/slurm/job49977803/slurm_script: line 60: 2915152 Killed                  setsid python -m sglang.launch_server --model-path $MODEL --dtype float16 --attention-backend $BACKEND --host 127.0.0.1 --port $PORT --log-level info $EXTRA_SERVER_ARGS > $SLOG 2>&1
+
+rep 1 rate 12 n 1200 : SERVER_CRASHED (see /gpfs/projects/etur76/flashinfer-repro/results/exp2/raw/sglang__flashinfer__sharegpt__ctx4096/server_49977803_s1.log) -> restarting; 
