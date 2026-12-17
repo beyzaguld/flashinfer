@@ -280,6 +280,66 @@ def build_decode(lens, num_kv_heads, page_size=16, fa2_page=256, max_padded_byte
     return kernels, bytes_moved, ref
 
 
+def build_prefill(lens, num_kv_heads=32, page_size=16):
+    bs = len(lens)
+    Hq, Hk, D = NUM_QO_HEADS, num_kv_heads, HEAD_DIM
+    total = sum(lens)
+    q = torch.randn(total, Hq, D, dtype=DT, device=DEV)
+    k = torch.randn(total, Hk, D, dtype=DT, device=DEV)
+    v = torch.randn(total, Hk, D, dtype=DT, device=DEV)
+    cu = torch.tensor([0] + list(np.cumsum(lens)), dtype=torch.int32, device=DEV)
+    maxL = max(lens)
+    kernels = {}
+
+    for backend in ("fa2", "fa3"):
+        try:
+            ws = torch.empty(128 * 1024 * 1024, dtype=torch.uint8, device=DEV)
+            w = flashinfer.BatchPrefillWithRaggedKVCacheWrapper(ws, "NHD", backend=backend)
+            w.plan(cu, cu, Hq, Hk, D, causal=True, q_data_type=DT, kv_data_type=DT)
+            kernels[f"FlashInfer-{backend.upper()}"] = (lambda w=w: w.run(q, k, v))
+        except Exception as e:  # noqa
+            print(f"[warn] FlashInfer ragged backend={backend} failed: {e}")
+
+    # paged prefill (what serving engines use)
+    pages_per = [math.ceil(L / page_size) for L in lens]
+    n_pages = sum(pages_per)
+    kv_data = torch.zeros(n_pages, 2, page_size, Hk, D, dtype=DT, device=DEV)
+    p = 0
+    for b, L in enumerate(lens):
+        off = int(cu[b])
+        for j in range(pages_per[b]):
+            s, e = j * page_size, min(L, (j + 1) * page_size)
+            kv_data[p, 0, : e - s] = k[off + s: off + e]
+            kv_data[p, 1, : e - s] = v[off + s: off + e]
+            p += 1
+    indptr = torch.tensor([0] + list(np.cumsum(pages_per)), dtype=torch.int32, device=DEV)
+    indices = torch.arange(n_pages, dtype=torch.int32, device=DEV)
+    last = torch.tensor([L - (pp - 1) * page_size for L, pp in zip(lens, pages_per)],
+                        dtype=torch.int32, device=DEV)
+    for backend in ("fa2", "fa3"):
+        try:
+            ws = torch.empty(128 * 1024 * 1024, dtype=torch.uint8, device=DEV)
+            w = flashinfer.BatchPrefillWithPagedKVCacheWrapper(ws, "NHD", backend=backend)
+            w.plan(cu, indptr, indices, last, Hq, Hk, D, page_size, causal=True,
+                   q_data_type=DT, kv_data_type=DT)
+            kernels[f"FlashInfer-{backend.upper()}-paged"] = (lambda w=w: w.run(q, kv_data))
+        except Exception as e:  # noqa
+            print(f"[warn] FlashInfer paged backend={backend} failed: {e}")
+
+    kernels["FA2"] = lambda: fa2_varlen(q, k, v, cu, cu, maxL, maxL, causal=True)
+    if HAS_FA3:
+        def _fa3():
+            o = fa3.flash_attn_varlen_func(q, k, v, cu, cu, maxL, maxL, causal=True)
+            return o[0] if isinstance(o, tuple) else o
+        kernels["FA3"] = _fa3
+
+    # causal attention FLOPs: QK^T and PV, only the lower triangle (incl. diagonal)
+    flops = sum(4 * Hq * D * (L * (L + 1) // 2) for L in lens)
+    # reference = FA2 output (fp16)
+    ref = kernels["FA2"]().float()
+    return kernels, flops, ref
+
+
 # ----------------------------------------------------------------------------- main
 def run(args):
     torch.backends.cuda.matmul.allow_tf32 = False
@@ -333,6 +393,34 @@ def run(args):
                                       flush=True)
                             del kernels, ref
                             torch.cuda.empty_cache()
+                    if "prefill" in args.modes:
+                        if args.max_prefill_tokens and sum(lens) > args.max_prefill_tokens:
+                            print(f"[info] prefill skipped: {sum(lens)} tokens > {args.max_prefill_tokens}")
+                            continue
+                        kernels, flops, ref = build_prefill(lens, 32, args.page_size)
+                        for kname, fn in kernels.items():
+                            try:
+                                out = fn().float()
+                                err = (out - ref).abs().max().item()
+                                t, names = kernel_time_ms(fn, args.iters)
+                                tw = wall_time_ms(fn) if args.wall else float("nan")
+                            except Exception as e:  # noqa
+                                print(f"[err] prefill {kname} {dist}: {e}")
+                                continue
+                            rows.append(dict(common, mode="prefill", heads="MHA", num_kv_heads=32,
+                                             kernel=kname, time_ms=t, wall_ms=tw,
+                                             bytes=float("nan"), flops=flops,
+                                             bw_TBps=float("nan"), bw_util=float("nan"),
+                                             bw_util_h100sxm=float("nan"),
+                                             flops_util=flops / (t / 1e3) / fl_peak,
+                                             flops_util_h100sxm=flops / (t / 1e3) / H100_SXM_FP16_DENSE,
+                                             TFLOPs=flops / (t / 1e3) / 1e12,
+                                             max_abs_err=err, cuda_kernels=";".join(names)))
+                            print(f"prefill bs={bs} L={mean_len} {dist:8s} s{seed} MHA    {kname:20s} "
+                                  f"{t*1e3:8.1f}us  flops={rows[-1]['flops_util']*100:5.1f}%  err={err:.2e}",
+                                  flush=True)
+                        del kernels, ref
+                        torch.cuda.empty_cache()
                     # write incrementally
                     import pandas as pd
                     pd.DataFrame(rows).to_csv(args.out, index=False)
@@ -344,7 +432,7 @@ def run(args):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="results/fig8.csv")
-    ap.add_argument("--modes", default="decode")
+    ap.add_argument("--modes", default="decode,prefill")
     ap.add_argument("--dists", default="constant,uniform,skewed")
     ap.add_argument("--batch-sizes", default="16")
     ap.add_argument("--mean-lens", default="1024")
@@ -355,4 +443,5 @@ if __name__ == "__main__":
     ap.add_argument("--wall", type=int, default=1)
     ap.add_argument("--max-tokens", type=int, default=1)
     ap.add_argument("--max-kv-bytes", type=float, default=9e9)
+    ap.add_argument("--max-prefill-tokens", type=int, default=0)
     run(ap.parse_args())
