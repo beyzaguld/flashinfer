@@ -23,4 +23,9 @@ if [[ $PART == all || $PART == main ]]; then
   python bench/bench_fig8.py --out $OUT/fig8_main.csv --batch-sizes 16 --mean-lens 1024 --seeds 10 --iters 50
 fi
 
+if [[ $PART == all || $PART == pagesize ]]; then
+  # (2) Ablation: FlashInfer page size 1 (what SGLang uses) for decode
+  python bench/bench_fig8.py --out $OUT/fig8_page1.csv --modes decode --batch-sizes 16 --mean-lens 1024 --seeds 10 --page-size 1 --iters 50
+fi
+
 echo EXP1_DONE
