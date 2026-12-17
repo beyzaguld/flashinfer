@@ -24,6 +24,8 @@ python -m pip install --no-index --find-links $W --find-links $ROOT/wheels setup
 python -m pip install --no-index --find-links $W --find-links $ROOT/wheels -r $ROOT/exp2/scripts/sglang_req.lock
 python -m pip install --no-index --no-deps $W/$FIWHL
 python $ROOT/exp2/scripts/patch_sglang034_fi02.py
+# pyairports on PyPI is now an empty placeholder; outlines only needs AIRPORT_LIST for an unused type enum -> stub
+python -c "import pyairports.airports" 2>/dev/null || { SP=$(python -c "import site;print(site.getsitepackages()[0])"); mkdir -p $SP/pyairports; touch $SP/pyairports/__init__.py; echo "AIRPORT_LIST = []  # stub (exp2)" > $SP/pyairports/airports.py; }
 python - <<'PY'
 import torch, sglang, flashinfer, vllm, triton
 print("torch", torch.__version__, torch.version.cuda, "sglang", sglang.__version__, "flashinfer", flashinfer.__version__, "vllm", vllm.__version__, "triton", triton.__version__)
