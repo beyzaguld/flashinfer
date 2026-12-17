@@ -40,3 +40,28 @@ Slurm: account `etur76`. Use `acc_debug` (max 2 h, **1 job at a time per user**,
 3. `sbatch scripts/setup_env.sbatch` (venv + install + smoke test, about 2 min)
 4. `sbatch --qos=acc_debug --time=02:00:00 scripts/build_fa3.sbatch` (FA3 build, about 4 min on 80 cores;
    needs `FAHOPPER_FORCE_BUILD=TRUE`, otherwise setup.py tries to download a wheel)
+
+## Experiment 1: kernel performance (paper Sec. 4.2, Fig. 8)
+
+`bench/bench_fig8.py`: batch size 16, 32 query heads, head dim 128, fp16.
+* Sequence length distributions: constant 1024; uniform [512, 1024]; skewed = truncated Zipf
+  (discrete power law p(l) ~ l^-a on [16, 16384], with a solved so that E[l] = 1024, and the batch rescaled to mean 1024).
+  Constant uses 1 sample; uniform and skewed use 10 seeds (mean ± std).
+* Decode: MHA (32/32), GQA-4 (32/8), GQA-8 (32/4). Metric is bandwidth utilization =
+  (K+V bytes + q + o) / kernel time / peak BW.
+* Prefill: causal MHA, qo_len = kv_len. Metric is FLOPs utilization = 4·H·D·Σ l(l+1)/2 / time / peak FP16 dense.
+* Kernels:
+  * `FlashInfer`, `FlashInfer-TC`: decode wrapper, paged KV (page 16, shuffled pages), CUDA-core and tensor-core decode
+  * `FlashInfer-FA2/FA3[-paged]`: prefill wrapper (ragged or paged KV), FA2-style and FA3-style (Hopper) templates
+  * `FA2`: flash_attn 2.6.3 (`flash_attn_with_kvcache` on a contiguous padded cache / `flash_attn_varlen_func`)
+  * `FA2-paged256`: FA2 with block_table (page 256, FA2's minimum)
+  * `FA3`: FlashAttention-3 at c1d146c (`flash_attn_with_kvcache` padded cache / `flash_attn_varlen_func`). FA3 at this commit has no paged KV.
+* Timing: torch.profiler GPU kernel time (sum of all kernels in one call, e.g. split-KV + merge),
+  L2 flushed before each call, 50 iterations. FlashInfer `plan()` is not timed. Wall-clock
+  (`triton.testing.do_bench`, also L2-flushed) is stored in the `wall_ms` column.
+* Correctness: every kernel is compared against an fp32 reference (decode) or FA2 (prefill), see `max_abs_err`.
+
+Run: `sbatch --export=ALL,PART=main scripts/run_exp1.sbatch` (`PART` = main | pagesize | sweep | all), then
+`python analysis/plot_fig8.py --results results --out results/figures`.
+
+See `results/EXP1_REPORT.md` for results and analysis.
