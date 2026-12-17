@@ -1,0 +1,5 @@
+job 49976493 node as02r4b15 tag sglang__flashinfer__variable__nocudagraph backend flashinfer dataset variable rates '2 4' reps 2 extra '--disable-cuda-graph'
+name, memory.total [MiB], clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+NVIDIA H100, 65247 MiB, 1980 MHz, 1593 MHz, 700.00 W
+torch 2.4.0+cu124 sglang 0.3.4 flashinfer 0.2.0.post1+cu124torch2.4 vllm 0.5.5 triton 3.0.0
+[2026-12-10T21:46:29.573] error: *** JOB 49976493 ON as02r4b15 CANCELLED AT 2026-12-10T21:46:29 DUE to SIGNAL Terminated ***

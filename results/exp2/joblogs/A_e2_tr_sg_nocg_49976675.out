@@ -1,0 +1,17 @@
+job 49976675 node as01r4b31 tag sglang__triton__sharegpt__nocudagraph backend triton dataset sharegpt rates '2 4 8' reps 2 extra '--disable-cuda-graph'
+name, memory.total [MiB], clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+NVIDIA H100, 65247 MiB, 1980 MHz, 1593 MHz, 700.00 W
+torch 2.4.0+cu124 sglang 0.3.4 flashinfer 0.2.0.post1+cu124torch2.4 vllm 0.5.5 triton 3.0.0
+
+server up after ~55 s
+[2026-12-10 21:48:50 TP0] max_total_num_tokens=328846, max_prefill_tokens=16384, max_running_requests=2049, context_len=131072
+warmup
+#Output tokens: 11226;Successful requests: 64 ;Benchmark duration (s): 21.16 ;Request throughput (req/s): 3.02 ;Output token throughput (tok/s): 530.58 ;Median TTFT (ms): 25.47 ;P99 TTFT (ms): 44.49 ;Median TPOT (ms): 14.44 ;Median ITL (ms): 13.60 ;P99 ITL (ms): 32.99 ;
+rep 1 rate 2 n 300 : #Output tokens: 58269;Successful requests: 300 ;Benchmark duration (s): 162.74 ;Request throughput (req/s): 1.84 ;Output token throughput (tok/s): 358.06 ;Median TTFT (ms): 25.99 ;P99 TTFT (ms): 47.52 ;Median TPOT (ms): 13.91 ;Median ITL (ms): 13.48 ;P99 ITL (ms): 30.39 ;
+rep 1 rate 4 n 400 : #Output tokens: 71846;Successful requests: 400 ;Benchmark duration (s): 106.73 ;Request throughput (req/s): 3.75 ;Output token throughput (tok/s): 673.17 ;Median TTFT (ms): 25.90 ;P99 TTFT (ms): 47.44 ;Median TPOT (ms): 14.61 ;Median ITL (ms): 13.73 ;P99 ITL (ms): 38.13 ;
+rep 1 rate 8 n 800 : #Output tokens: 148856;Successful requests: 800 ;Benchmark duration (s): 107.94 ;Request throughput (req/s): 7.41 ;Output token throughput (tok/s): 1379.06 ;Median TTFT (ms): 26.15 ;P99 TTFT (ms): 51.21 ;Median TPOT (ms): 16.36 ;Median ITL (ms): 14.32 ;P99 ITL (ms): 45.03 ;
+rep 2 rate 2 n 300 : #Output tokens: 52589;Successful requests: 300 ;Benchmark duration (s): 146.71 ;Request throughput (req/s): 2.04 ;Output token throughput (tok/s): 358.44 ;Median TTFT (ms): 25.37 ;P99 TTFT (ms): 53.52 ;Median TPOT (ms): 14.17 ;Median ITL (ms): 13.64 ;P99 ITL (ms): 31.49 ;
+rep 2 rate 4 n 400 : #Output tokens: 70111;Successful requests: 400 ;Benchmark duration (s): 99.37 ;Request throughput (req/s): 4.03 ;Output token throughput (tok/s): 705.58 ;Median TTFT (ms): 26.31 ;P99 TTFT (ms): 45.89 ;Median TPOT (ms): 15.01 ;Median ITL (ms): 13.94 ;P99 ITL (ms): 38.12 ;
+rep 2 rate 8 n 800 : #Output tokens: 144806;Successful requests: 800 ;Benchmark duration (s): 108.91 ;Request throughput (req/s): 7.35 ;Output token throughput (tok/s): 1329.59 ;Median TTFT (ms): 27.19 ;P99 TTFT (ms): 53.17 ;Median TPOT (ms): 16.85 ;Median ITL (ms): 14.70 ;P99 ITL (ms): 46.06 ;
+1286
+EXP2_DONE

@@ -1,0 +1,10 @@
+job 49976494 node as03r5b07 tag sglang__triton__sharegpt__nocudagraph backend triton dataset sharegpt rates '2 4 8' reps 2 extra '--disable-cuda-graph'
+name, memory.total [MiB], clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+NVIDIA H100, 65247 MiB, 1980 MHz, 1593 MHz, 700.00 W
+torch 2.4.0+cu124 sglang 0.3.4 flashinfer 0.2.0.post1+cu124torch2.4 vllm 0.5.5 triton 3.0.0
+
+server up after ~70 s
+[2026-12-10 21:40:50 TP0] max_total_num_tokens=328846, max_prefill_tokens=16384, max_running_requests=2049, context_len=131072
+warmup
+/scratch/slurm/job49976494/slurm_script: line 49: 2583602 Killed                  setsid python -m sglang.launch_server --model-path $MODEL --dtype float16 --attention-backend $BACKEND --host 127.0.0.1 --port $PORT --log-level info $EXTRA_SERVER_ARGS > $OUT/server_${SLURM_JOB_ID}.log 2>&1
+#Output tokens: 11226;
