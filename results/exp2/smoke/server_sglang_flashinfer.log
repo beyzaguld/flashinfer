@@ -1,0 +1,36 @@
+[2026-12-10 21:36:04] server_args=ServerArgs(model_path='/gpfs/projects/etur76/flashinfer-repro/models/Llama-3.1-8B-Instruct', tokenizer_path='/gpfs/projects/etur76/flashinfer-repro/models/Llama-3.1-8B-Instruct', tokenizer_mode='auto', skip_tokenizer_init=False, load_format='auto', trust_remote_code=False, dtype='float16', kv_cache_dtype='auto', quantization=None, context_length=None, device='cuda', served_model_name='/gpfs/projects/etur76/flashinfer-repro/models/Llama-3.1-8B-Instruct', chat_template=None, is_embedding=False, host='127.0.0.1', port=46284, mem_fraction_static=0.88, max_running_requests=None, max_total_tokens=None, chunked_prefill_size=8192, max_prefill_tokens=16384, schedule_policy='lpm', schedule_conservativeness=1.0, tp_size=1, stream_interval=1, random_seed=784807177, constrained_json_whitespace_pattern=None, log_level='info', log_level_http=None, log_requests=False, show_time_cost=False, api_key=None, file_storage_pth='SGLang_storage', enable_cache_report=False, dp_size=1, load_balance_method='round_robin', dist_init_addr=None, nnodes=1, node_rank=0, json_model_override_args='{}', enable_double_sparsity=False, ds_channel_config_path=None, ds_heavy_channel_num=32, ds_heavy_token_num=256, ds_heavy_channel_type='qk', ds_sparse_decode_threshold=4096, lora_paths=None, max_loras_per_batch=8, attention_backend='flashinfer', sampling_backend='flashinfer', disable_flashinfer=False, disable_flashinfer_sampling=False, disable_radix_cache=False, disable_regex_jump_forward=False, disable_cuda_graph=False, disable_cuda_graph_padding=False, disable_disk_cache=False, disable_custom_all_reduce=False, disable_mla=False, disable_penalizer=False, disable_nan_detection=False, enable_overlap_schedule=False, enable_mixed_chunk=False, enable_torch_compile=False, max_torch_compile_bs=32, torchao_config='', enable_p2p_check=False, triton_attention_reduce_in_fp32=False, num_continuous_decode_steps=1)
+[2026-12-10 21:36:09 TP0] Init torch distributed begin.
+[2026-12-10 21:36:09 TP0] Load weight begin. avail mem=62.77 GB
+[2026-12-10 21:36:13 TP0] lm_eval is not installed, GPTQ may not be usable
+Loading safetensors checkpoint shards:   0% Completed | 0/4 [00:00<?, ?it/s]
+Loading safetensors checkpoint shards:  25% Completed | 1/4 [00:06<00:20,  6.92s/it]
+Loading safetensors checkpoint shards:  50% Completed | 2/4 [00:13<00:13,  6.82s/it]
+Loading safetensors checkpoint shards:  75% Completed | 3/4 [00:15<00:04,  4.67s/it]
+Loading safetensors checkpoint shards: 100% Completed | 4/4 [00:22<00:00,  5.37s/it]
+Loading safetensors checkpoint shards: 100% Completed | 4/4 [00:22<00:00,  5.56s/it]
+
+[2026-12-10 21:36:36 TP0] Load weight end. type=LlamaForCausalLM, dtype=torch.float16, avail mem=47.67 GB
+[2026-12-10 21:36:36 TP0] Memory pool end. avail mem=6.42 GB
+[2026-12-10 21:36:36 TP0] Capture cuda graph begin. This can take up to several minutes.
+[2026-12-10 21:36:43 TP0] max_total_num_tokens=328846, max_prefill_tokens=16384, max_running_requests=2049, context_len=131072
+[2026-12-10 21:36:44] INFO:     Started server process [1883629]
+[2026-12-10 21:36:44] INFO:     Waiting for application startup.
+[2026-12-10 21:36:44] INFO:     Application startup complete.
+[2026-12-10 21:36:44] INFO:     Uvicorn running on http://127.0.0.1:46284 (Press CTRL+C to quit)
+[2026-12-10 21:36:45] INFO:     127.0.0.1:53036 - "GET /get_model_info HTTP/1.1" 200 OK
+[2026-12-10 21:36:45 TP0] Prefill batch. #new-seq: 1, #new-token: 7, #cached-token: 0, cache hit rate: 0.00%, token usage: 0.00, #running-req: 0, #queue-req: 0
+[2026-12-10 21:36:46] INFO:     127.0.0.1:53048 - "POST /generate HTTP/1.1" 200 OK
+[2026-12-10 21:36:46] The server is fired up and ready to roll!
+[2026-12-10 21:36:48] INFO:     127.0.0.1:60756 - "GET /health HTTP/1.1" 200 OK
+[2026-12-10 21:36:48 TP0] Prefill batch. #new-seq: 1, #new-token: 3, #cached-token: 3, cache hit rate: 23.08%, token usage: 0.00, #running-req: 0, #queue-req: 0
+[2026-12-10 21:36:49 TP0] Decode batch. #running-req: 1, #token: 39, token usage: 0.00, gen throughput (token/s): 7.43, #queue-req: 0
+[2026-12-10 21:36:49] INFO:     127.0.0.1:60762 - "POST /generate HTTP/1.1" 200 OK
+[2026-12-10 21:36:49 TP0] Prefill batch. #new-seq: 1, #new-token: 12, #cached-token: 1, cache hit rate: 15.38%, token usage: 0.00, #running-req: 0, #queue-req: 0
+[2026-12-10 21:36:49 TP0] Decode batch. #running-req: 1, #token: 39, token usage: 0.00, gen throughput (token/s): 81.12, #queue-req: 0
+[2026-12-10 21:36:49] INFO:     127.0.0.1:60768 - "POST /generate HTTP/1.1" 200 OK
+[2026-12-10 21:36:49] INFO:     Shutting down
+[2026-12-10 21:36:50] INFO:     Waiting for application shutdown.
+[2026-12-10 21:36:50] INFO:     Application shutdown complete.
+[2026-12-10 21:36:50] INFO:     Finished server process [1883629]
+/apps/ACC/PYTHON/3.11.5/GCC/lib/python3.11/multiprocessing/resource_tracker.py:224: UserWarning: resource_tracker: There appear to be 1 leaked semaphore objects to clean up at shutdown
+  warnings.warn('resource_tracker: There appear to be %d '
