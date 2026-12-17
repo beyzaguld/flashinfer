@@ -1,0 +1,9 @@
+### fa2 poisoned
+0 {'fa2': 0.0016739368438720703}
+50 {'fa2': 0.002233743667602539}
+FINAL max abs diff vs fp32 reference: {'fa2': 0.0022821426391601562}
+### fa3 poisoned
+0 {'fa3': 0.0013315677642822266}
+50 {'fa3': 0.0019369125366210938}
+FINAL max abs diff vs fp32 reference: {'fa3': 0.001953601837158203}
+TEST_DONE

@@ -1,0 +1,15 @@
+job 49977385 node as01r3b18 tag debug__flashinfer__variable__clb backend flashinfer dataset variable rates '3 4 5' reps 1 extra ''
+name, memory.total [MiB], clocks.max.sm [MHz], clocks.max.memory [MHz], power.limit [W]
+NVIDIA H100, 65247 MiB, 1980 MHz, 1593 MHz, 700.00 W
+torch 2.4.0+cu124 sglang 0.3.4 flashinfer 0.2.0.post1+cu124torch2.4 vllm 0.5.5 triton 3.0.0
+
+server up after ~60 s
+[2026-12-10 21:57:53 TP0] Capture cuda graph begin. This can take up to several minutes.
+[2026-12-10 21:58:01 TP0] max_total_num_tokens=328846, max_prefill_tokens=16384, max_running_requests=2049, context_len=131072
+warmup
+#Output tokens: 9881;Successful requests: 64 ;Benchmark duration (s): 18.38 ;Request throughput (req/s): 3.48 ;Output token throughput (tok/s): 537.57 ;Median TTFT (ms): 77.30 ;P99 TTFT (ms): 155.63 ;Median TPOT (ms): 17.82 ;Median ITL (ms): 13.90 ;P99 ITL (ms): 94.56 ;
+rep 1 rate 3 n 300 : #Output tokens: 49195;Successful requests: 300 ;Benchmark duration (s): 109.21 ;Request throughput (req/s): 2.75 ;Output token throughput (tok/s): 450.47 ;Median TTFT (ms): 84.20 ;P99 TTFT (ms): 157.55 ;Median TPOT (ms): 16.77 ;Median ITL (ms): 13.66 ;P99 ITL (ms): 97.47 ;
+rep 1 rate 4 n 400 : #Output tokens: 65115;Successful requests: 400 ;Benchmark duration (s): 102.04 ;Request throughput (req/s): 3.92 ;Output token throughput (tok/s): 638.11 ;Median TTFT (ms): 87.34 ;P99 TTFT (ms): 169.18 ;Median TPOT (ms): 19.79 ;Median ITL (ms): 14.49 ;P99 ITL (ms): 140.42 ;
+rep 1 rate 5 n 500 : #Output tokens: 79687;Successful requests: 500 ;Benchmark duration (s): 101.52 ;Request throughput (req/s): 4.92 ;Output token throughput (tok/s): 784.90 ;Median TTFT (ms): 89.18 ;P99 TTFT (ms): 182.45 ;Median TPOT (ms): 22.81 ;Median ITL (ms): 15.27 ;P99 ITL (ms): 177.68 ;
+456
+EXP2_DONE

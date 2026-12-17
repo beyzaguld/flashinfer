@@ -1,0 +1,9 @@
+### fa2 poisoned
+    wrappers = {b: flashinfer.BatchPrefillWithPagedKVCacheWrapper(ws, "NHD", backend=b) for b in ONLY}
+                                                                                                 ^^^^
+NameError: name 'ONLY' is not defined
+### fa3 poisoned
+    wrappers = {b: flashinfer.BatchPrefillWithPagedKVCacheWrapper(ws, "NHD", backend=b) for b in ONLY}
+                                                                                                 ^^^^
+NameError: name 'ONLY' is not defined
+TEST_DONE
