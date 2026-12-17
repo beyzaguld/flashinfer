@@ -146,6 +146,68 @@ def plot_all_kernels(df, outdir, tag=""):
     plt.close(fig)
 
 
+def plot_sweep(sw, outdir):
+    if sw is None or sw.empty:
+        return
+    # speedup of best FlashInfer over best FA (kernel time), mean over seeds
+    def best_time(d, prefix):
+        return d[d.kernel.str.startswith(prefix)].groupby(
+            ["mode", "heads", "batch_size", "mean_len_target", "dist", "seed"]).time_ms.min()
+    fi = best_time(sw, "FlashInfer")
+    fa = best_time(sw, "FA")
+    sp = (fa / fi).rename("speedup").reset_index()
+    sp = sp.groupby(["mode", "heads", "batch_size", "mean_len_target", "dist"]).speedup.mean().reset_index()
+    sp.to_csv(os.path.join(outdir, "sweep_speedup.csv"), index=False)
+    panels = [("decode", "MHA"), ("decode", "GQA-4"), ("decode", "GQA-8"), ("prefill", "MHA")]
+    fig, axes = plt.subplots(len(DISTS), len(panels), figsize=(18, 11), sharex=True)
+    for j, (mode, h) in enumerate(panels):
+        for i, dist in enumerate(DISTS):
+            ax = axes[i, j]
+            d = sp[(sp["mode"] == mode) & (sp.heads == h) & (sp.dist == dist)]
+            for L in sorted(d.mean_len_target.unique()):
+                r = d[d.mean_len_target == L].sort_values("batch_size")
+                ax.plot(r.batch_size, r.speedup, marker="o", label=f"mean len {L}")
+            ax.axhline(1.0, color="k", lw=0.8, ls="--")
+            ax.set_xscale("log", base=2)
+            ax.set_title(f"{mode} {h} / {dist}", fontsize=9)
+            ax.grid(alpha=0.3)
+            if j == 0:
+                ax.set_ylabel("speedup FlashInfer / FA (x)")
+            if i == len(DISTS) - 1:
+                ax.set_xlabel("batch size")
+    axes[0, 0].legend(fontsize=8)
+    fig.suptitle("Scalability sweep: kernel-time speedup of best FlashInfer config over best FA2/FA3", fontsize=11)
+    fig.tight_layout()
+    fig.savefig(os.path.join(outdir, "sweep_speedup.png"), dpi=150)
+    plt.close(fig)
+
+
+def plot_cudagraph(cg, outdir):
+    """Eager vs CUDA-graph per-call latency for decode (mean over seeds)."""
+    d = cg[cg["mode"] == "decode"]
+    fig, axes = plt.subplots(1, 3, figsize=(16, 4.5), sharey=False)
+    for ax, h in zip(axes, HEADS):
+        s = d[d.heads == h].groupby(["kernel", "dist"])[["eager_us", "graph_us"]].mean().reset_index()
+        ks = sorted(s.kernel.unique(), key=lambda k: (not k.startswith("FlashInfer"), k))
+        x = np.arange(len(DISTS))
+        w = 0.8 / len(ks)
+        cmap = plt.get_cmap("tab10")
+        for i, k in enumerate(ks):
+            r = s[s.kernel == k].set_index("dist").reindex(DISTS)
+            pos = x + (i - (len(ks) - 1) / 2) * w
+            ax.bar(pos, r.eager_us, w, color=cmap(i), alpha=0.35)
+            ax.bar(pos, r.graph_us, w, color=cmap(i), label=k)
+        ax.set_xticks(x)
+        ax.set_xticklabels([t.capitalize() for t in DISTS])
+        ax.set_title(f"Decode {h}: solid = CUDA graph, faded = eager")
+        ax.set_ylabel("latency per call (us)")
+        ax.grid(axis="y", alpha=0.3)
+        ax.legend(fontsize=7)
+    fig.tight_layout()
+    fig.savefig(os.path.join(outdir, "cudagraph_vs_eager.png"), dpi=160)
+    plt.close(fig)
+
+
 def summary_table(df, path):
     lines = []
     lines.append("| Mode | Heads | Dist | " + " | ".join(["kernel", "time (us)", "util (%)", "max |err|"]) + " |")
@@ -216,6 +278,12 @@ def main():
         plot_decode(d1, a.out, tag="_page1")
         plot_all_kernels(d1, a.out, tag="_page1")
         summary_table(d1, os.path.join(a.out, "summary_page1.md"))
+    sw = os.path.join(a.results, "sweep_bs1_4_16_64_128.csv")
+    if os.path.exists(sw):
+        plot_sweep(pd.read_csv(sw), a.out)
+    cg = os.path.join(a.results, "cudagraph.csv")
+    if os.path.exists(cg):
+        plot_cudagraph(pd.read_csv(cg), a.out)
 
 
 if __name__ == "__main__":
