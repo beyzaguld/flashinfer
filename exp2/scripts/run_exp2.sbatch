@@ -58,6 +58,9 @@ else
   DARGS="--dataset-name random --dataset-path $DATA --random-input-len 2048 --random-output-len 256 --random-range-ratio 0.25"
 fi
 bench() { # rate nprompts seed outfile
+  if ! kill -0 $SPID 2>/dev/null || ! curl -s -m 10 -o /dev/null http://127.0.0.1:$PORT/health; then
+    echo -n "SERVER_CRASHED (see $SLOG) -> restarting; "; stop_server; start_server > $OUT/.restart_$SLURM_JOB_ID; tr '\n' ' ' < $OUT/.restart_$SLURM_JOB_ID
+  fi
   curl -s http://127.0.0.1:$PORT/flush_cache >/dev/null || true
   sleep 2
   python -m sglang.bench_serving --backend sglang --host 127.0.0.1 --port $PORT --model $MODEL --tokenizer $MODEL \
@@ -66,12 +69,13 @@ bench() { # rate nprompts seed outfile
   echo
 }
 echo "warmup"; bench 4 64 1000 $OUT/warmup_${SLURM_JOB_ID}.jsonl
-for rep in $(seq 1 $REPS); do
+for rep in $(seq ${REP_START:-1} $REPS); do
   for r in $RATES; do
     N=$(python -c "print(int(min($NMAX, max($NMIN, $NPER*$r))))")
     echo -n "rep $rep rate $r n $N : "
     bench $r $N $rep $OUT/rate${r}_rep${rep}_${SLURM_JOB_ID}.jsonl
   done
 done
+grep -l "illegal memory\|Traceback" $OUT/server_${SLURM_JOB_ID}_s*.log && echo "NOTE: server crash(es) above" || true
 chmod -R g+rwX $OUT 2>/dev/null || true
 echo EXP2_DONE
