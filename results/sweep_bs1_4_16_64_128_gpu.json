@@ -1,0 +1,13 @@
+{
+ "name": "NVIDIA H100",
+ "sm_count": 132,
+ "total_mem_GB": 67.952836608,
+ "mem_clock_MHz": 1593.0,
+ "bus_width_bits": 4096,
+ "sm_clock_max_MHz": 1980.0,
+ "peak_bw_theoretical": 1631232000000.0,
+ "peak_fp16_dense": 989400000000000.0,
+ "nvidia_smi": "NVIDIA H100, 65247 MiB, 1980 MHz, 1593 MHz, 700.00 W",
+ "copy_bw_measured": 1480599213164.6492,
+ "matmul_flops_measured": 733667456621008.6
+}
