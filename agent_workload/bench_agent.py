@@ -201,11 +201,44 @@ def node_threshold_set(wl, tau):
     return [n.id for n in wl.nodes if (n.hi - n.lo) >= 2 and (n.hi - n.lo - 1) * n.length >= tau]
 
 
+def build_sel(pool, q, c, args, depth):
+    """Confirmation run of the cost-model selector: baselines + the plan chosen online by each model."""
+    import costmodel as CM
+    wl = pool.wl
+    hq, hk = HEADS[c["heads"]]
+    yield lambda: V.build_fa(pool, q, args.max_bytes)
+    for k in ("cc", "tc"):
+        yield (lambda k=k: V.build_flat(pool, q, k))
+    if depth > 0:
+        for be in (None, "fa2"):
+            yield (lambda be=be: V.build_multilevel(pool, q, None, be))
+            if depth > 1:
+                yield (lambda be=be: V.build_multilevel(pool, q, 2, be))
+        all_nodes = [n.id for n in wl.nodes]
+        for rk in ("cc", "tc"):
+            yield (lambda rk=rk: V.build_fused(pool, q, all_nodes, "fa2", rk, name=f"OURS-all-fa2-{rk}"))
+    for mname in args.models.split(","):
+        model = CM.CostModel.from_json(open(os.path.join(args.model_dir, f"{mname}.json")).read())
+        t0 = time.perf_counter()
+        M, kind, pred = CM.select(model, wl, hq, hk)
+        sel_us = (time.perf_counter() - t0) * 1e6
+
+        def mk(M=M, kind=kind, pred=pred, sel_us=sel_us, mname=mname):
+            v = V.build_fused(pool, q, M, "fa2", kind, name=f"SEL-{mname}")
+            v.info.update(sel_us=sel_us, sel_nM=len(M), sel_kind=kind, sel_pred_us=pred,
+                          sel_M=" ".join(map(str, M)))
+            return v
+        yield mk
+
+
 def build_all(pool, q, c, args):
     """Yield variants lazily (so big buffers can be freed between them)."""
     wl = pool.wl
     decode = bool((wl.qo_len == 1).all())
     depth = max([n.depth for n in wl.nodes], default=-1) + 1
+    if c.get("sel"):
+        yield from build_sel(pool, q, c, args, depth)
+        return
     # baselines
     yield lambda: V.build_fa(pool, q, args.max_bytes)
     kinds = ("cc", "tc") if decode else ("fa2", "fa3")
@@ -219,6 +252,27 @@ def build_all(pool, q, c, args):
         yield (lambda be=be: V.build_multilevel(pool, q, None, be))     # FI-ML-(depth+1)
         if depth > 1:
             yield (lambda be=be: V.build_multilevel(pool, q, 2, be))    # FI-ML-2 (only roots shared)
+    all_nodes = [n.id for n in wl.nodes]
+    # OURS fused with all nodes: all backend combos
+    for pb in ("fa2", "fa3"):
+        for rk in kinds:
+            yield (lambda pb=pb, rk=rk: V.build_fused(pool, q, all_nodes, pb, rk,
+                                                       name=f"OURS-all-{pb}-{rk}"))
+    # level subsets (only for regular trees with depth >= 2) and node thresholds
+    yield "PICK_COMBO"
+    if depth >= 2 and c["gen"] != "trace":
+        for k in range(1, depth):
+            for S in itertools.combinations(range(depth), k):
+                M = [n.id for n in wl.nodes if n.depth in S]
+                yield ("lev", "OURS-lev" + "".join(map(str, S)), M)
+    seen = {tuple(sorted(all_nodes))}
+    for tau in TAUS:
+        M = node_threshold_set(wl, tau)
+        key = tuple(sorted(M))
+        if key in seen or not M:
+            continue
+        seen.add(key)
+        yield ("tau", f"OURS-tau{tau}", M)
 
 
 def run_config(c, args, rows, out):
@@ -325,6 +379,7 @@ def main():
     torch.backends.cuda.matmul.allow_tf32 = False
     out = args.out or f"results/agent/grid{args.grid}_{args.shard}.csv"
     os.makedirs(os.path.dirname(out), exist_ok=True)
+    print("lse probe:", V.probe_lse_base(), flush=True)
     print(torch.cuda.get_device_name(0), "flashinfer", __import__("flashinfer").__version__, flush=True)
     cfgs = grid_configs(args.grid)
     # interleave shards so each gets a mix of cheap and expensive configs
