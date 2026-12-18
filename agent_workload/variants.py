@@ -244,3 +244,77 @@ def build_multilevel(pool: KVPool, q, n_levels=None, backend=None):
                    dict(launches=len(levels), n_levels=len(levels)))
 
 
+def build_fa(pool: KVPool, q, max_padded_bytes=16e9):
+    """FA3 contiguous padded (prefix duplicated) and FA2 paged-256 with shared blocks. Decode only."""
+    wl, hk = pool.wl, pool.hk
+    out = []
+    if not (wl.qo_len == 1).all():
+        return out
+    pool._kvlen = kvl = wl.kv_len()
+    bs, maxL = wl.bs, int(kvl.max())
+    q4 = q.unsqueeze(1)
+    seqlens = _t(kvl)
+    if HAS_FA3 and bs * maxL * hk * D * 4 <= max_padded_bytes:
+        k_c = torch.zeros(bs, maxL, hk, D, dtype=DT, device=DEV)
+        v_c = torch.zeros_like(k_c)
+        for r in range(bs):
+            k, v = pool.req_kv(r)
+            k_c[r, :k.shape[0]] = k
+            v_c[r, :v.shape[0]] = v
+        vv = Variant("FA3-padded", lambda: fa3.flash_attn_with_kvcache(q4, k_c, v_c, cache_seqlens=seqlens),
+                     None, dict(launches=1))
+        vv.keep = (k_c, v_c)
+        out.append(vv)
+    # FA2 paged with 256-token blocks; a block is shared iff its token content source is identical
+    B = 256
+    blocks, table = {}, []
+    for r in range(bs):
+        segs = []  # list of (owner, start, end) token ranges in order
+        for v in pool.paths[r]:
+            segs.append((("n", v), 0, wl.nodes[v].length))
+        segs.append((("s", r), 0, int(wl.suffix_len[r])))
+        # flatten into token-source key per block
+        toks, row = [], []
+        for owner, s, e in segs:
+            toks.append((owner, s, e))
+        pos, keys, cur = 0, [], []
+        for owner, s, e in toks:
+            while s < e:
+                take = min(e - s, B - (pos % B))
+                cur.append((owner, s, s + take))
+                s += take
+                pos += take
+                if pos % B == 0:
+                    keys.append(tuple(cur)); cur = []
+        if cur:
+            keys.append(tuple(cur))
+        for kk in keys:
+            if kk not in blocks:
+                blocks[kk] = len(blocks)
+            row.append(blocks[kk])
+        table.append(row)
+    nb = len(blocks)
+    if nb * B * hk * D * 4 > max_padded_bytes:
+        return out
+    k_p = torch.zeros(nb, B, hk, D, dtype=DT, device=DEV)
+    v_p = torch.zeros_like(k_p)
+    # fill blocks from the requests' contiguous KV
+    filled = set()
+    for r in range(bs):
+        k, v = pool.req_kv(r)
+        for j, b in enumerate(table[r]):
+            if b in filled:
+                continue
+            s, e = j * B, min(k.shape[0], (j + 1) * B)
+            k_p[b, :e - s] = k[s:e]
+            v_p[b, :e - s] = v[s:e]
+            filled.add(b)
+    maxb = max(len(t) for t in table)
+    bt = torch.zeros(bs, maxb, dtype=torch.int32, device=DEV)
+    for r, t in enumerate(table):
+        bt[r, :len(t)] = _t(t)
+    vv = Variant("FA2-paged", lambda: fa2_kvcache(q4, k_p, v_p, cache_seqlens=seqlens, block_table=bt),
+                 None, dict(launches=1, fa2_blocks=nb))
+    vv.keep = (k_p, v_p, bt)
+    out.append(vv)
+    return out
