@@ -1,2 +1,8 @@
 \section{Background}
-\todo{}
+\paragraph{Prefill and decode.} In \emph{prefill}, the model processes the whole prompt at once; attention is compute-bound and we report FLOPs utilization. In \emph{decode}, each request contributes one query token that attends to its entire KV cache; attention is memory-bound and we report bandwidth utilization.
+
+\paragraph{MHA and GQA.} In multi-head attention (MHA) every query head has its own key/value head. Grouped-query attention (GQA)~\cite{gqa}, used by Llama~3~\cite{llama3}, lets a group of query heads share one KV head; GQA-$g$ denotes $g$ query heads per KV head (Llama~3.1~8B: 32 query heads, 8 KV heads, i.e.\ GQA-4). GQA reads $g\times$ fewer KV bytes per token, which makes decode kernels shorter and more sensitive to fixed overheads and load imbalance.
+
+\paragraph{FlashInfer.} FlashInfer represents the KV cache as a block-sparse matrix; a paged KV cache with page size $p$ is a block-sparse matrix with $1\times p$ blocks, and shared prefixes can be stored once and attended to with a \emph{cascade} (composable) layout whose partial results are merged with the attention-state merge operator. Before each batch, a \texttt{plan()} call computes a schedule on the CPU: long requests are split into chunks (split-KV) so that every cooperative thread array (CTA) gets a similar amount of work, and partial outputs are merged afterwards. The schedule is reused by all layers of the model and is compatible with CUDA graphs. FlashInfer provides two decode implementations (CUDA-core and tensor-core) and two prefill templates (FA2-style and FA3-style for Hopper).
+
+\paragraph{FlashAttention.} FlashAttention-2~\cite{fa2} and FlashAttention-3~\cite{fa3} are the state-of-the-art open-source attention kernels. They parallelize over (request, head) and, for decoding, use a split-KV heuristic that depends on the maximum sequence length of the batch, which leaves SMs idle when lengths are imbalanced.
