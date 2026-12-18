@@ -1,0 +1,28 @@
+--- remainder kernel cc
+  fixed extra cost of a cascade plan (2 more kernels + merge): 13.0 us
+  GQA4: gain(v) = (0.1255 * n_v -0.1650) us per MB of node KV -0.009 us * n_v ; node worth materializing iff n_v >= 2
+      n_v=  4: cascade beats flat once shared KV >=    38.5 MB/layer =     9393 tokens
+      n_v= 16: cascade beats flat once shared KV >=     7.0 MB/layer =     1717 tokens
+      n_v= 64: cascade beats flat once shared KV >=     1.6 MB/layer =      402 tokens
+  MHA: gain(v) = (0.1316 * n_v -0.1650) us per MB of node KV -0.009 us * n_v ; node worth materializing iff n_v >= 2
+      n_v=  4: cascade beats flat once shared KV >=    35.9 MB/layer =     2189 tokens
+      n_v= 16: cascade beats flat once shared KV >=     6.7 MB/layer =      408 tokens
+      n_v= 64: cascade beats flat once shared KV >=     1.6 MB/layer =       96 tokens
+  GQA8: gain(v) = (0.1173 * n_v -0.1650) us per MB of node KV -0.009 us * n_v ; node worth materializing iff n_v >= 2
+      n_v=  4: cascade beats flat once shared KV >=    42.6 MB/layer =    41605 tokens
+      n_v= 16: cascade beats flat once shared KV >=     7.6 MB/layer =     7393 tokens
+      n_v= 64: cascade beats flat once shared KV >=     1.8 MB/layer =     1724 tokens
+--- remainder kernel tc
+  fixed extra cost of a cascade plan (2 more kernels + merge): 12.4 us
+  GQA4: gain(v) = (0.0715 * n_v -0.1696) us per MB of node KV -0.028 us * n_v ; node worth materializing iff n_v >= 3
+      n_v=  4: cascade beats flat once shared KV >=   106.4 MB/layer =    25982 tokens
+      n_v= 16: cascade beats flat once shared KV >=    12.7 MB/layer =     3104 tokens
+      n_v= 64: cascade beats flat once shared KV >=     2.8 MB/layer =      686 tokens
+  MHA: gain(v) = (0.0783 * n_v -0.1696) us per MB of node KV -0.028 us * n_v ; node worth materializing iff n_v >= 3
+      n_v=  4: cascade beats flat once shared KV >=    86.3 MB/layer =     5268 tokens
+      n_v= 16: cascade beats flat once shared KV >=    11.4 MB/layer =      698 tokens
+      n_v= 64: cascade beats flat once shared KV >=     2.6 MB/layer =      156 tokens
+  GQA8: gain(v) = (0.0625 * n_v -0.1696) us per MB of node KV -0.028 us * n_v ; node worth materializing iff n_v >= 3
+      n_v=  4: cascade beats flat once shared KV >=   154.4 MB/layer =   150758 tokens
+      n_v= 16: cascade beats flat once shared KV >=    14.9 MB/layer =    14581 tokens
+      n_v= 64: cascade beats flat once shared KV >=     3.2 MB/layer =     3161 tokens
