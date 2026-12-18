@@ -13,6 +13,15 @@ They differ only in how the KV cache is laid out and how the work is split into 
   FI-flatdup-cc     same but the prefix pages are physically copied per request (isolates L2 reuse)
   FI-ML-{k}         FlashInfer MultiLevelCascadeAttentionWrapper with k levels (one batch-prefill
                     launch per level + merge_state_in_place per extra level)
+  OURS-fused(M)     our composable-format plan: every *materialized* internal node v in M becomes one
+                    "request" of a single multi-query batch-prefill launch whose queries are all
+                    requests below v (rows gathered from q), every request's remaining KV
+                    (non-materialized ancestors + suffix) is one flat decode launch over a page list
+                    that simply concatenates the page ids (no data movement), and one Triton kernel
+                    merges a variable number of attention states per request.
+                    => 3-4 kernels independent of tree depth, FlashInfer's load balancer sees all
+                       tree nodes of all levels at once, and M can be any subset of nodes
+                       (chosen by the cost model in selector.py).
 """
 from __future__ import annotations
 
@@ -44,6 +53,87 @@ WS_BYTES = 256 * 1024 * 1024
 
 # ----------------------------------------------------------------------------- merge kernel
 LSE_BASE2 = True  # set by probe_lse_base()
+
+
+@triton.jit
+def _merge_kernel(out_ptr, r_o_ptr, r_lse_ptr, p_o_ptr, p_lse_ptr, ptr_ptr, rows_ptr,
+                  H: tl.constexpr, HD: tl.constexpr, BH: tl.constexpr, BASE2: tl.constexpr):
+    """out[i] = R[i] (+) P[rows[ptr[i]:ptr[i+1]]]  for query row i, BH heads per program."""
+    i = tl.program_id(0)
+    hb = tl.program_id(1)
+    offs_h = hb * BH + tl.arange(0, BH)
+    offs_d = tl.arange(0, HD)
+    off2 = offs_h[:, None] * HD + offs_d[None, :]
+    acc = tl.load(r_o_ptr + i * H * HD + off2).to(tl.float32)
+    m = tl.load(r_lse_ptr + i * H + offs_h)
+    if not BASE2:
+        m = m * 1.4426950408889634
+    start = tl.load(ptr_ptr + i)
+    end = tl.load(ptr_ptr + i + 1)
+    for j in range(start, end):
+        row = tl.load(rows_ptr + j).to(tl.int64)
+        s2 = tl.load(p_lse_ptr + row * H + offs_h)
+        if not BASE2:
+            s2 = s2 * 1.4426950408889634
+        o2 = tl.load(p_o_ptr + row * H * HD + off2).to(tl.float32)
+        mx = tl.maximum(m, s2)
+        w1 = tl.exp2(m - mx)
+        w2 = tl.exp2(s2 - mx)
+        acc = (acc * w1[:, None] + o2 * w2[:, None]) / (w1 + w2)[:, None]
+        m = mx + tl.log2(w1 + w2)
+    tl.store(out_ptr + i * H * HD + off2, acc.to(tl.float16))
+
+
+@triton.jit
+def _gather_kernel(dst_ptr, src_ptr, idx_ptr, ROW: tl.constexpr, BLOCK: tl.constexpr):
+    i = tl.program_id(0)
+    j = tl.program_id(1)
+    src = tl.load(idx_ptr + i).to(tl.int64)
+    offs = j * BLOCK + tl.arange(0, BLOCK)
+    tl.store(dst_ptr + i.to(tl.int64) * ROW + offs, tl.load(src_ptr + src * ROW + offs))
+
+
+def gather_rows(q, idx):
+    """q[idx] for a [N, H, D] tensor (one program per row chunk; torch's index_select is slow for
+    few long rows)."""
+    n = idx.shape[0]
+    row = q.shape[1] * q.shape[2]
+    out = torch.empty((n,) + tuple(q.shape[1:]), dtype=q.dtype, device=q.device)
+    BLOCK = 1024 if row % 1024 == 0 else row
+    _gather_kernel[(n, row // BLOCK)](out, q, idx, ROW=row, BLOCK=BLOCK, num_warps=4)
+    return out
+
+
+def merge_varlen(r_o, r_lse, p_o, p_lse, ptr, rows, out=None):
+    n, H, hd = r_o.shape
+    if out is None:
+        out = torch.empty_like(r_o)
+    BH = 8 if H % 8 == 0 else 1
+    _merge_kernel[(n, H // BH)](out, r_o, r_lse, p_o, p_lse, ptr, rows, H=H, HD=hd, BH=BH,
+                                BASE2=LSE_BASE2, num_warps=4)
+    return out
+
+
+def probe_lse_base():
+    """Find out whether FlashInfer returns log2- or ln-based LSE (needed by our merge kernel)."""
+    global LSE_BASE2
+    L, hk = 100, 8
+    q = torch.randn(1, HQ, D, dtype=DT, device=DEV)
+    kv = torch.randn(math.ceil(L / PAGE), 2, PAGE, hk, D, dtype=DT, device=DEV)
+    ws = torch.empty(WS_BYTES // 8, dtype=torch.uint8, device=DEV)
+    w = flashinfer.BatchDecodeWithPagedKVCacheWrapper(ws, "NHD")
+    npg = kv.shape[0]
+    w.plan(torch.tensor([0, npg], dtype=torch.int32, device=DEV), torch.arange(npg, dtype=torch.int32, device=DEV),
+           torch.tensor([L - (npg - 1) * PAGE], dtype=torch.int32, device=DEV), HQ, hk, D, PAGE,
+           q_data_type=DT, kv_data_type=DT)
+    _, lse = w.run(q, kv, return_lse=True)
+    k = kv[:, 0].reshape(-1, hk, D)[:L].float().repeat_interleave(HQ // hk, 1)
+    s = torch.einsum("hd,lhd->hl", q[0].float(), k) / math.sqrt(D)
+    ln = torch.logsumexp(s, -1)
+    e2 = (lse[0] - ln / math.log(2)).abs().max().item()
+    ee = (lse[0] - ln).abs().max().item()
+    LSE_BASE2 = e2 < ee
+    return dict(lse_err_base2=e2, lse_err_ln=ee, base2=LSE_BASE2)
 
 
 # ----------------------------------------------------------------------------- paged KV pool
@@ -242,6 +332,89 @@ def build_multilevel(pool: KVPool, q, n_levels=None, backend=None):
     plan()
     return Variant(f"FI-ML-{len(levels)}" + (f"-{backend}" if backend else ""), lambda: w.run(q, pool.data), plan,
                    dict(launches=len(levels), n_levels=len(levels)))
+
+
+def fused_arrays(pool: KVPool, M: List[int]):
+    """Host-side index construction for OURS-fused (pure numpy). Returns dict of arrays."""
+    wl = pool.wl
+    M = sorted(set(int(v) for v in M))
+    Mset = set(M)
+    qo_cum = np.concatenate([[0], np.cumsum(wl.qo_len)]).astype(np.int64)
+    # shared launch: one segment per materialized node, queries = all tokens of requests below it
+    gather, p_qo, p_kvp, p_idx = [], [0], [0], []
+    row_of = {}  # (node, request) -> first P row of that request in the node's segment
+    for v in M:
+        nd = wl.nodes[v]
+        a, b = qo_cum[nd.lo], qo_cum[nd.hi]
+        base = p_qo[-1]
+        for r in range(nd.lo, nd.hi):
+            row_of[(v, r)] = base + (qo_cum[r] - a)
+        gather.append(np.arange(a, b))
+        p_qo.append(base + (b - a))
+        p_idx.append(pool.node_pages[v])
+        p_kvp.append(p_kvp[-1] + len(pool.node_pages[v]))
+    # remainder launch (flat over non-materialized pages)
+    r_indptr, r_idx, r_last = _flat_arrays(pool, skip=Mset)
+    # merge CSR over query rows
+    ptr, rows = [0], []
+    for r in range(wl.bs):
+        anc = [v for v in pool.paths[r] if v in Mset]
+        for t in range(int(wl.qo_len[r])):
+            rows.extend(row_of[(v, r)] + t for v in anc)
+            ptr.append(len(rows))
+    return dict(M=M, gather=np.concatenate(gather).astype(np.int64) if gather else np.zeros(0, np.int64),
+                p_qo=np.array(p_qo, np.int32), p_kvp=np.array(p_kvp, np.int32),
+                p_idx=np.concatenate(p_idx).astype(np.int32) if p_idx else np.zeros(0, np.int32),
+                p_last=np.full(len(M), PAGE, np.int32),
+                r_indptr=r_indptr, r_idx=r_idx, r_last=r_last,
+                ptr=np.array(ptr, np.int32), rows=np.array(rows if rows else [0], np.int32))
+
+
+def build_fused(pool: KVPool, q, M: List[int], p_backend="fa2", r_kind="cc", name=None):
+    wl, hk = pool.wl, pool.hk
+    if len(M) == 0:
+        return build_flat(pool, q, r_kind, name=name or "OURS-fused(flat)")
+    t0 = time.perf_counter()
+    A = fused_arrays(pool, M)
+    prep_us = (time.perf_counter() - t0) * 1e6
+    decode = bool((wl.qo_len == 1).all())
+    ws_p = torch.empty(WS_BYTES, dtype=torch.uint8, device=DEV)
+    ws_r = torch.empty(WS_BYTES, dtype=torch.uint8, device=DEV)
+    wp = flashinfer.BatchPrefillWithPagedKVCacheWrapper(ws_p, "NHD", backend=p_backend)
+    if decode:
+        wr = flashinfer.BatchDecodeWithPagedKVCacheWrapper(ws_r, "NHD", use_tensor_cores=(r_kind == "tc"))
+    else:
+        wr = flashinfer.BatchPrefillWithPagedKVCacheWrapper(ws_r, "NHD",
+                                                            backend={"cc": "fa2", "tc": "fa3"}.get(r_kind, r_kind))
+    qo_cum = np.concatenate([[0], np.cumsum(wl.qo_len)]).astype(np.int32)
+    g = {}
+
+    def plan():
+        g["gather"] = torch.as_tensor(A["gather"]).to(DEV)
+        g["ptr"], g["rows"] = _t(A["ptr"]), _t(A["rows"])
+        wp.plan(_t(A["p_qo"]), _t(A["p_kvp"]), _t(A["p_idx"]), _t(A["p_last"]), HQ, hk, D, PAGE,
+                causal=False, q_data_type=DT, kv_data_type=DT)
+        if decode:
+            wr.plan(_t(A["r_indptr"]), _t(A["r_idx"]), _t(A["r_last"]), HQ, hk, D, PAGE,
+                    q_data_type=DT, kv_data_type=DT)
+        else:
+            wr.plan(_t(qo_cum), _t(A["r_indptr"]), _t(A["r_idx"]), _t(A["r_last"]), HQ, hk, D, PAGE,
+                    causal=True, q_data_type=DT, kv_data_type=DT)
+    plan()
+    out_buf = torch.empty_like(q)
+
+    identity = bool(len(A["gather"]) == q.shape[0] and (A["gather"] == np.arange(q.shape[0])).all())
+
+    def run():
+        qp = q if identity else gather_rows(q, g["gather"])
+        po, plse = wp.run(qp, pool.data, return_lse=True)
+        ro, rlse = wr.run(q, pool.data, return_lse=True)
+        return merge_varlen(ro, rlse, po, plse, g["ptr"], g["rows"], out_buf)
+
+    nm = name or f"OURS-fused-{p_backend}-{r_kind}"
+    return Variant(nm, run, plan, dict(launches=4, n_mat=len(A["M"]), prep_us=prep_us,
+                                        p_rows=int(A["p_qo"][-1]), p_pages=int(len(A["p_idx"])),
+                                        r_pages=int(len(A["r_idx"])), n_states=int(len(A["rows"]))))
 
 
 def build_fa(pool: KVPool, q, max_padded_bytes=16e9):
