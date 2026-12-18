@@ -178,6 +178,65 @@ class EagerFA2:
                                                   block_table=bt).squeeze(1))
 
 
+class GraphVariant:
+    """One CUDA graph per batch size holding all 32 layers."""
+
+    def __init__(self, kind, cache, page, tc, max_pages, pool):
+        self.kind, self.cache, self.page, self.tc = kind, cache, page, tc
+        self.max_pages, self.pool = max_pages, pool
+        self.g = {}
+
+    def _prepare(self, model, bs, indptr, indices, last, lens, pp):
+        if self.kind == "fi":
+            w = flashinfer.BatchDecodeWithPagedKVCacheWrapper(
+                ws(("g", self.page, self.tc)), "NHD", use_cuda_graph=True, use_tensor_cores=self.tc,
+                paged_kv_indptr_buffer=torch.empty(bs + 1, dtype=torch.int32, device=DEV),
+                paged_kv_indices_buffer=torch.empty(self.max_pages, dtype=torch.int32, device=DEV),
+                paged_kv_last_page_len_buffer=torch.empty(bs, dtype=torch.int32, device=DEV))
+            st = dict(w=w)
+            self._plan(st, bs, indptr, indices, last, lens, pp)
+            cache = self.cache
+            attn = lambda q, i: w.run(q, cache[i])  # noqa: E731
+        else:
+            st = dict(bt=torch.zeros(bs, MAX_CTX // 256 + 1, dtype=torch.int32, device=DEV),
+                      sl=torch.ones(bs, dtype=torch.int32, device=DEV))
+            self._plan(st, bs, indptr, indices, last, lens, pp)
+            c = self.cache
+            bt, sl = st["bt"], st["sl"]
+            attn = lambda q, i: fa2_kvcache(q.unsqueeze(1), c[i][0], c[i][1], cache_seqlens=sl,  # noqa: E731
+                                            block_table=bt).squeeze(1)
+        s = torch.cuda.Stream()
+        s.wait_stream(torch.cuda.current_stream())
+        with torch.cuda.stream(s):
+            for _ in range(2):
+                model.layers(bs, attn)
+        torch.cuda.current_stream().wait_stream(s)
+        torch.cuda.synchronize()
+        g = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(g, pool=self.pool):
+            model.layers(bs, attn)
+        torch.cuda.synchronize()
+        st["graph"] = g
+        self.g[bs] = st
+
+    def _plan(self, st, bs, indptr, indices, last, lens, pp):
+        if self.kind == "fi":
+            st["w"].plan(torch.from_numpy(indptr), torch.from_numpy(indices), torch.from_numpy(last), HQ, HK, D,
+                         self.page, q_data_type=DT, kv_data_type=DT)
+        else:
+            st["bt"].copy_(torch.from_numpy(block_table(indices, pp, st["bt"].shape[1])), non_blocking=True)
+            st["sl"].copy_(torch.tensor(lens, dtype=torch.int32), non_blocking=True)
+
+    def ensure(self, model, bs, *a):
+        if bs not in self.g:
+            self._prepare(model, bs, *a)
+
+    def step(self, model, bs, indptr, indices, last, lens, pp):
+        st = self.g[bs]
+        self._plan(st, bs, indptr, indices, last, lens, pp)
+        st["graph"].replay()
+
+
 # ----------------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
@@ -188,6 +247,7 @@ def main():
     ap.add_argument("--max-bs", type=int, default=256)
     ap.add_argument("--budget", type=int, default=262144, help="KV token budget")
     ap.add_argument("--models", default=os.path.join(HERE, "models.json"))
+    ap.add_argument("--graph", type=int, default=1)
     ap.add_argument("--out", required=True)
     ap.add_argument("--every", type=int, default=1, help="time every k-th step only")
     a = ap.parse_args()
@@ -203,19 +263,25 @@ def main():
         cache = [(torch.randn(n_pages, page, HK, D, device=DEV, dtype=DT),
                   torch.randn(n_pages, page, HK, D, device=DEV, dtype=DT)) for _ in range(NCOPY)]
     model = Model(a.gemm, a.max_bs)
+    pool = torch.cuda.graph_pool_handle()
     sfx = "" if a.pool == "p16" else "-p256"
 
     eager = {f"FI-CC{sfx}": (EagerFI(cache, page, False, False), EagerFI(cache, page, False, True)),
              f"FI-TC{sfx}": (EagerFI(cache, page, True, False), EagerFI(cache, page, True, True))}
+    graph = {f"FI-CC-G{sfx}": GraphVariant("fi", cache, page, False, n_pages, pool),
+             f"FI-TC-G{sfx}": GraphVariant("fi", cache, page, True, n_pages, pool)}
     if a.pool == "p256":
         fa = EagerFA2(cache)
         eager["FA2-paged256"] = (fa, fa)
+        graph["FA2-paged256"] = GraphVariant("fa2", cache, page, None, n_pages, pool)
 
     with open(a.models) as f:
         mj = json.load(f)
     disp_e = Dispatcher.load(a.models, f"decode_{a.pool}_eager")
-    print("dispatchers:", mj[f"decode_{a.pool}_eager"].get("desc"))
+    disp_g = Dispatcher.load(a.models, f"decode_{a.pool}_graph")
+    print("dispatchers:", mj[f"decode_{a.pool}_eager"].get("desc"), "|", mj[f"decode_{a.pool}_graph"].get("desc"))
     default_e = f"FI-TC{sfx}" if HQ // HK >= 4 else f"FI-CC{sfx}"   # SGLang: tensor cores iff group >= 4
+    default_g = f"FI-TC-G{sfx}" if HQ // HK >= 4 else f"FI-CC-G{sfx}"
 
     # policies: name -> (mode, chooser) ; chooser(lens) -> (variant, fast)
     pol = {}
@@ -224,12 +290,16 @@ def main():
         if k.startswith("FI"):
             pol[f"E:{k}+fast"] = ("eager", lambda lens, k=k: (k, True))
     pol["E:Adaptive+fast"] = ("eager", lambda lens: (disp_e.choose(lens, HQ, HK), True))
-    print("policies:", list(pol), "defaults:", default_e, flush=True)
+    if a.graph:
+        for k in graph:
+            pol[f"G:{k}"] = ("graph", lambda lens, k=k: (k, None))
+        pol["G:Adaptive"] = ("graph", lambda lens: (disp_g.choose(lens, HQ, HK), None))
+    print("policies:", list(pol), "defaults:", default_e, default_g, flush=True)
 
     # dispatcher cost, hot loop on this host, for a few trace batches
     import timeit
     for (_, _, lens) in [trace[len(trace) // 10], trace[len(trace) // 2], max(trace, key=lambda t: len(t[2]))]:
-        us = timeit.timeit(lambda: disp_e.choose(lens, HQ, HK), number=2000) / 2000 * 1e6
+        us = timeit.timeit(lambda: disp_g.choose(lens, HQ, HK), number=2000) / 2000 * 1e6
         print(f"[dispatch-overhead] bs={len(lens)} hot-loop {us:.1f} us per decision", flush=True)
     pager = Pager(n_pages, page, a.seed)
     qd = model.q
@@ -240,6 +310,9 @@ def main():
         if si % a.every:
             continue
         bs = len(lens)
+        if a.graph:
+            for gv in graph.values():
+                gv.ensure(model, bs, indptr, indices, last, lens, pp)
         rec = dict(step=t, batch_size=bs, lens_sum=int(sum(lens)), lens_mean=float(np.mean(lens)),
                    lens_max=int(max(lens)), lens_cv=float(np.std(lens) / np.mean(lens)))
         for name, (mode, chooser) in pol.items():
@@ -247,11 +320,14 @@ def main():
             t0 = time.perf_counter()
             var, fast = chooser(lens)
             t1 = time.perf_counter()
-            ex = eager[var][1 if fast else 0]
-            if isinstance(ex, EagerFA2):
-                ex.step(model, bs, indptr, indices, last, qd, lens, pp)
+            if mode == "eager":
+                ex = eager[var][1 if fast else 0]
+                if isinstance(ex, EagerFA2):
+                    ex.step(model, bs, indptr, indices, last, qd, lens, pp)
+                else:
+                    ex.step(model, bs, indptr, indices, last, qd)
             else:
-                ex.step(model, bs, indptr, indices, last, qd)
+                graph[var].step(model, bs, indptr, indices, last, lens, pp)
             torch.cuda.synchronize()
             t2 = time.perf_counter()
             rec[f"{name}|us"] = (t2 - t0) * 1e6
