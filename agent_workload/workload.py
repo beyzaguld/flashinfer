@@ -14,6 +14,7 @@ Requests are numbered in DFS order, so the requests below any node form a contig
 Generators
   * regular_tree(...)  - controlled grid: per-level lengths and fan-outs (depth, branching),
                          shared/unique ratio, unique-length skew
+  * agent_trace(...)   - randomized, irregular "realistic" agent batches (held-out evaluation)
 """
 from __future__ import annotations
 
@@ -237,6 +238,74 @@ def ratio_tree(total_ctx: int, shared_ratio: float, bs: int, depth: int = 1, bra
 
 
 # ---------------------------------------------------------------------- generator 2: random agent traces
+def agent_trace(seed: int, max_bs: int = 256, qo_len: int = 1) -> Workload:
+    """Randomized, irregular agent batch (used as held-out evaluation set).
+
+    One decode step of a serving engine that hosts a mix of agent sessions:
+      * 1-3 "applications", each with its own system prompt + tool descriptions
+        (log-uniform 256..12k tokens); with prob. 0.15 an application has no shared prompt.
+      * per application 1-24 tasks / agent sessions with private context (log-uniform 0..4k;
+        0 means the task adds nothing shared, i.e. requests attach to the app prompt directly).
+      * per task: either a single linear conversation, or a branching step
+        (parallel tool calls / tree-of-thought / n samples) with 2..16 branches,
+        optionally branching again (depth up to 4 shared levels in total).
+      * every request has a unique suffix: multi-turn tail + generated tokens,
+        drawn from a heavy-tailed (log-normal) distribution, median 64..1024.
+    """
+    rng = np.random.default_rng(10_000 + seed)
+    max_bs = int(round(np.exp(rng.uniform(np.log(4), np.log(max_bs)))))  # batch-size cap, log-uniform
+    nodes: List[Node] = []
+    req_node: List[int] = []
+    suffix: List[int] = []
+    suf_median = float(np.exp(rng.uniform(np.log(32), np.log(1024))))
+    suf_sigma = rng.uniform(0.2, 1.5)
+
+    def new_node(parent, L):
+        d = nodes[parent].depth + 1 if parent >= 0 else 0
+        nodes.append(Node(len(nodes), parent, d, _round_page(L)))
+        return len(nodes) - 1
+
+    def add_req(parent):
+        req_node.append(parent)
+        suffix.append(int(max(1, round(rng.lognormal(np.log(suf_median), suf_sigma)))))
+
+    def loguni(a, b):
+        return float(np.exp(rng.uniform(np.log(a), np.log(b))))
+
+    n_apps = int(rng.integers(1, 4))
+    for _ in range(n_apps):
+        if len(req_node) >= max_bs:
+            break
+        app = new_node(-1, loguni(256, 12288)) if rng.random() > 0.15 else -1
+        n_tasks = int(np.clip(rng.geometric(1 / 6), 1, 24))
+        for _ in range(n_tasks):
+            if len(req_node) >= max_bs:
+                break
+            task = app
+            if rng.random() < 0.8:
+                task = new_node(app, loguni(64, 4096))
+            mode = rng.random()
+            if mode < 0.35:            # linear conversation: one request
+                add_req(task)
+            else:                      # branching (parallel tool calls / ToT / n samples)
+                nb = int(rng.integers(2, 17))
+                for _ in range(nb):
+                    if len(req_node) >= max_bs:
+                        break
+                    if rng.random() < 0.3:     # second branching level
+                        br = new_node(task, loguni(16, 1024))
+                        for _ in range(int(rng.integers(2, 5))):
+                            if len(req_node) >= max_bs:
+                                break
+                            add_req(br)
+                    else:
+                        add_req(task)
+    if not req_node:
+        add_req(-1)
+    meta = dict(kind="agent_trace", seed=seed, suf_median=suf_median, suf_sigma=suf_sigma)
+    return _finalize(nodes, req_node, suffix, np.full(len(req_node), qo_len), meta)
+
+
 
 # ---------------------------------------------------------------------- config -> workload (shared by bench + analysis)
 def make_workload(c: dict) -> Workload:
@@ -256,6 +325,8 @@ def make_workload(c: dict) -> Workload:
     if gen == "pargen":
         return regular_tree([0, int(g("P"))], [int(g("G")), int(g("n"))], float(g("suffix_mean")), g("dist"), qo,
                             int(g("seed", 0)))
+    if gen == "trace":
+        return agent_trace(int(g("seed")), qo_len=qo)
     raise ValueError(gen)
 
 
@@ -270,3 +341,8 @@ if __name__ == "__main__":
     print(w.bs, [(n.depth, n.length, n.hi - n.lo) for n in w.nodes][:6], w.stats())
     w = regular_tree([0, 1024], [8, 4], 128)
     print("forest", w.bs, len(w.nodes), w.stats()["shared_ratio"])
+    for s in range(5):
+        w = agent_trace(s)
+        st = w.stats()
+        print("trace", s, st["bs"], st["n_nodes"], st["depth"], round(st["shared_ratio"], 3),
+              round(st["dedup_factor"], 2), int(st["kv_mean"]))
