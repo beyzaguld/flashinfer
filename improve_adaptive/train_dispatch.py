@@ -155,6 +155,20 @@ def fit_tree(X, T, cands, depth, min_leaf=3):
     return clf
 
 
+def guard_leaves(clf, X, T, base, min_gain=1.01):
+    """Per leaf: keep the tree's choice only if, on the training samples in that leaf, it beats the
+    SGLang default by >= 1% (geomean); otherwise fall back to the default (leaf class -1)."""
+    leaf_id = clf.apply(X)
+    t = clf.tree_
+    out = {}
+    for n in np.unique(leaf_id):
+        m = leaf_id == n
+        c = int(clf.classes_[np.argmax(t.value[n][0])])
+        gain = np.exp(np.mean(np.log(T[m, base[m]] / T[m, c])))
+        out[int(n)] = c if gain >= min_gain else -1
+    return out
+
+
 def tree_to_json(clf, cands, desc, guard=None, default=None):
     t = clf.tree_
     leaf = [int(clf.classes_[np.argmax(v[0])]) for v in t.value]
@@ -164,6 +178,31 @@ def tree_to_json(clf, cands, desc, guard=None, default=None):
                 threshold=[float(x) for x in t.threshold], left=[int(x) for x in t.children_left],
                 right=[int(x) for x in t.children_right], leaf_class=leaf, classes=list(cands),
                 default=default)
+
+
+def loglin_design(X):
+    return np.column_stack([X, X[:, [0]] * X[:, [6]], X[:, [3]] * X[:, [0]], X[:, [8]] ** 2, X[:, [9]] ** 2,
+                            np.maximum(X[:, [9]], 0)])
+
+
+class LogLin:
+    def fit(self, X, T):
+        self.m = [Ridge(alpha=1e-2).fit(loglin_design(X), np.log(T[:, j])) for j in range(T.shape[1])]
+        return self
+
+    def predict(self, X):
+        Z = loglin_design(X)
+        return np.column_stack([m.predict(Z) for m in self.m]).argmin(1)
+
+
+class GBT:
+    def fit(self, X, T):
+        self.m = [HistGradientBoostingRegressor(max_iter=300, learning_rate=0.05, random_state=0).fit(X, np.log(T[:, j]))
+                  for j in range(T.shape[1])]
+        return self
+
+    def predict(self, X):
+        return np.column_stack([m.predict(X) for m in self.m]).argmin(1)
 
 
 def cv_depth(X, T, cands, groups, depths=(1, 2, 3, 4, 5, 6, 8, 10)):
@@ -232,9 +271,19 @@ def main():
         tj = tree_to_json(tree, cands, f"{regime}: cost-sensitive CART depth {dsel} (grouped 5-fold CV)")
         models[regime] = tj
         tm = TreeModel(tj)
+        base_tr = np.array([cands.index(sglang_default(regime, g)) for g in G[tr]])
+        guard = guard_leaves(tree, X[tr], T[tr], base_tr)
+        dflt = default_spec(regime)
+        gj = tree_to_json(tree, cands, f"{regime}: guarded CART depth {dsel} (leaves that do not beat the "
+                          f"SGLang default by >=1% on train fall back to it)", guard, dflt)
+        gm_ = TreeModel(gj)
+        models[regime] = gj
+        models[regime + "_unguarded"] = tj
         # deployable tree evaluated through the exported runtime model (guards against export bugs)
         tree_pick = np.array([cands.index(tm.predict(list(x))) for x in X])
         assert (tree_pick == tree.predict(X)).all()
+        ll = LogLin().fit(X[tr], T[tr])
+        gbt = GBT().fit(X[tr], T[tr])
         # best static on train
         gm = np.exp(np.mean(np.log(T[tr] / T[tr].min(1, keepdims=True)), 0))
         best_static = int(np.argmin(gm))
@@ -245,6 +294,9 @@ def main():
         pol_all[f"best static ({cands[best_static]})"] = np.full(len(W), best_static)
         pol_all["hand rules"] = np.array([cands.index(rules(regime, f)) for f in fdicts])
         pol_all[f"tree (depth {dsel})"] = tree_pick
+        pol_all["guarded tree"] = np.array([cands.index(gm_.predict(list(x))) for x in X])
+        pol_all["log-linear cost model"] = ll.predict(X)
+        pol_all["GBT cost model"] = gbt.predict(X)
         pol_all["oracle"] = T.argmin(1)
         for st in ["train", "test_unseen", "test_lognormal", "test_all"]:
             m = (W["set"] != "train").values if st == "test_all" else (W["set"] == st).values
