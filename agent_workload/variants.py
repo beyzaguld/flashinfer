@@ -1,0 +1,246 @@
+"""
+Attention variants for shared-prefix (agent) batches on FlashInfer 0.2.0.post1 + FlashAttention.
+
+All variants compute exactly the same thing: for every request r (decode: 1 query token,
+append: qo_len query tokens) attention over its full KV = concat(path node KV) + suffix KV.
+They differ only in how the KV cache is laid out and how the work is split into kernels.
+
+  FA3-padded        contiguous [bs, maxL, Hkv, D] cache, prefix *duplicated* per request (FA's best layout)
+  FA2-paged         FA2 paged KV (block 256), prefix blocks shared through the block table
+                    (vLLM-style prefix caching, no prefix-aware kernel)
+  FI-flat-{cc,tc}   FlashInfer single-format paged KV (page 16): the prefix pages are referenced
+                    by every request (no memory duplication), each request still reads them
+  FI-flatdup-cc     same but the prefix pages are physically copied per request (isolates L2 reuse)
+  FI-ML-{k}         FlashInfer MultiLevelCascadeAttentionWrapper with k levels (one batch-prefill
+                    launch per level + merge_state_in_place per extra level)
+"""
+from __future__ import annotations
+
+import math
+import time
+from typing import Dict, List, Optional
+
+import numpy as np
+import torch
+import triton
+import triton.language as tl
+
+import flashinfer
+from flash_attn import flash_attn_with_kvcache as fa2_kvcache
+
+try:
+    import flash_attn_interface as fa3
+    HAS_FA3 = True
+except Exception:  # noqa
+    HAS_FA3 = False
+
+from workload import PAGE, Workload
+
+DEV = "cuda"
+DT = torch.float16
+D = 128
+HQ = 32
+WS_BYTES = 256 * 1024 * 1024
+
+# ----------------------------------------------------------------------------- merge kernel
+LSE_BASE2 = True  # set by probe_lse_base()
+
+
+# ----------------------------------------------------------------------------- paged KV pool
+class KVPool:
+    """Unified paged KV pool for one workload: every internal node and every suffix owns its own
+    pages (node lengths are page multiples). Page ids are randomly permuted (realistic allocation)."""
+
+    def __init__(self, wl: Workload, hk: int, seed: int = 0):
+        self.wl, self.hk = wl, hk
+        g = torch.Generator(device="cpu").manual_seed(seed)
+        node_np = [n.length // PAGE for n in wl.nodes]
+        suf_np = [math.ceil(int(s) / PAGE) for s in wl.suffix_len]
+        total = sum(node_np) + sum(suf_np)
+        perm = torch.randperm(total, generator=g).numpy().astype(np.int32)
+        p = 0
+        self.node_pages, self.suf_pages = [], []
+        for c in node_np:
+            self.node_pages.append(perm[p:p + c]); p += c
+        for c in suf_np:
+            self.suf_pages.append(perm[p:p + c]); p += c
+        self.suf_last = np.array([int(s) - (c - 1) * PAGE for s, c in zip(wl.suffix_len, suf_np)], np.int32)
+        self.n_pages = total
+        torch.manual_seed(seed)
+        self.data = torch.randn(total, 2, PAGE, hk, D, dtype=DT, device=DEV)
+        self.paths = [wl.path(r) for r in range(wl.bs)]
+
+    def req_pages(self, r: int, skip=()) -> np.ndarray:
+        parts = [self.node_pages[v] for v in self.paths[r] if v not in skip] + [self.suf_pages[r]]
+        return np.concatenate(parts)
+
+    def req_kv(self, r: int):
+        """Contiguous K, V of request r: [L, hk, D] each."""
+        pg = torch.from_numpy(self.req_pages(r).astype(np.int64)).to(DEV)
+        kv = self.data[pg]                                  # [np, 2, PAGE, hk, D]
+        L = int(self.wl.kv_len()[r]) if not hasattr(self, "_kvlen") else int(self._kvlen[r])
+        k = kv[:, 0].reshape(-1, self.hk, D)[:L]
+        v = kv[:, 1].reshape(-1, self.hk, D)[:L]
+        return k, v
+
+    def bytes_logical(self):
+        return int(self.wl.kv_len().sum()) * 2 * self.hk * D * 2
+
+    def bytes_distinct(self):
+        return self.n_pages * PAGE * 2 * self.hk * D * 2
+
+
+def _t(x, dtype=torch.int32):
+    return torch.as_tensor(np.asarray(x), dtype=dtype).to(DEV)
+
+
+def _host(x):
+    return torch.as_tensor(np.asarray(x), dtype=torch.int32)
+
+
+# ----------------------------------------------------------------------------- reference
+def reference(pool: KVPool, q: torch.Tensor, qo_indptr: np.ndarray, reqs: List[int]):
+    """fp32 attention for the given requests. q: [sum(qo_len), HQ, D]. Returns {r: [qo, HQ, D]}.
+    Causal for append (query token j of request r sees KV positions <= L - qo + j)."""
+    out = {}
+    pool._kvlen = pool.wl.kv_len()
+    for r in reqs:
+        k, v = pool.req_kv(r)
+        g = HQ // pool.hk
+        kk = k.float().repeat_interleave(g, 1)
+        vv = v.float().repeat_interleave(g, 1)
+        qq = q[qo_indptr[r]:qo_indptr[r + 1]].float()       # [qo, HQ, D]
+        s = torch.einsum("qhd,lhd->hql", qq, kk) / math.sqrt(D)
+        qo, L = qq.shape[0], kk.shape[0]
+        if qo > 1:
+            pos_q = torch.arange(L - qo, L, device=DEV)[:, None]
+            mask = torch.arange(L, device=DEV)[None, :] > pos_q
+            s = s.masked_fill(mask[None], float("-inf"))
+        out[r] = torch.einsum("hql,lhd->qhd", s.softmax(-1), vv)
+    return out
+
+
+# ----------------------------------------------------------------------------- variant builders
+class Variant:
+    """name, run() -> output [sum(qo), HQ, D]; plan() re-plans (host overhead measurement)."""
+
+    def __init__(self, name, run, plan=None, info=None):
+        self.name, self.run, self.plan, self.info = name, run, plan, info or {}
+
+
+def _flat_arrays(pool: KVPool, skip=()):
+    pages = [pool.req_pages(r, skip) for r in range(pool.wl.bs)]
+    indptr = np.concatenate([[0], np.cumsum([len(p) for p in pages])]).astype(np.int32)
+    return indptr, np.concatenate(pages).astype(np.int32), pool.suf_last.copy()
+
+
+def build_flat(pool: KVPool, q, kind="cc", data=None, arrays=None, name=None):
+    wl, hk = pool.wl, pool.hk
+    indptr, indices, last = arrays if arrays is not None else _flat_arrays(pool)
+    data = pool.data if data is None else data
+    ws = torch.empty(WS_BYTES, dtype=torch.uint8, device=DEV)
+    decode = bool((wl.qo_len == 1).all())
+    if decode:
+        w = flashinfer.BatchDecodeWithPagedKVCacheWrapper(ws, "NHD", use_tensor_cores=(kind == "tc"))
+
+        def plan():
+            w.plan(_t(indptr), _t(indices), _t(last), HQ, hk, D, PAGE, q_data_type=DT, kv_data_type=DT)
+    else:
+        backend = {"cc": "fa2", "tc": "fa3"}.get(kind, kind)
+        w = flashinfer.BatchPrefillWithPagedKVCacheWrapper(ws, "NHD", backend=backend)
+        qo_indptr = np.concatenate([[0], np.cumsum(wl.qo_len)]).astype(np.int32)
+
+        def plan():
+            w.plan(_t(qo_indptr), _t(indptr), _t(indices), _t(last), HQ, hk, D, PAGE, causal=True,
+                   q_data_type=DT, kv_data_type=DT)
+    plan()
+    return Variant(name or f"FI-flat-{kind}", lambda: w.run(q, data), plan,
+                   dict(launches=1, kv_pages_read=int(len(indices))))
+
+
+def build_flat_dup(pool: KVPool, q, kind="cc", max_bytes=16e9):
+    """Prefix pages physically duplicated for every request (no sharing at all)."""
+    wl = pool.wl
+    pages = [pool.req_pages(r) for r in range(wl.bs)]
+    n = sum(len(p) for p in pages)
+    if n * PAGE * 2 * pool.hk * D * 2 > max_bytes:
+        return None
+    src = torch.from_numpy(np.concatenate(pages).astype(np.int64)).to(DEV)
+    dup = pool.data[src]                                   # contiguous copy, page i of the copy
+    indptr = np.concatenate([[0], np.cumsum([len(p) for p in pages])]).astype(np.int32)
+    perm = np.random.default_rng(1).permutation(n).astype(np.int32)  # shuffle like the shared pool
+    dup2 = torch.empty_like(dup)
+    dup2[torch.from_numpy(perm.astype(np.int64)).to(DEV)] = dup
+    del dup
+    v = build_flat(pool, q, kind, data=dup2, arrays=(indptr, perm, pool.suf_last.copy()),
+                   name=f"FI-flatdup-{kind}")
+    v.keep = dup2
+    return v
+
+
+def level_partition(pool: KVPool, n_levels: Optional[int] = None):
+    """Levels for FlashInfer's MultiLevelCascadeAttentionWrapper.
+    Level l (l < n_levels-1) holds, for every request, its ancestor at depth l; consecutive requests
+    with the same ancestor form one segment (shared). If n_levels-1 < tree depth, the remaining
+    ancestors are folded into the last (unique) level. Requests that have no ancestor at depth l get
+    one page of their own KV (taken from the front of their remaining pages) so that every level
+    partitions all queries, as the wrapper requires. Returns None if impossible."""
+    wl = pool.wl
+    depth = max([n.depth for n in wl.nodes], default=-1) + 1
+    if n_levels is None:
+        n_levels = depth + 1
+    n_shared = n_levels - 1
+    remaining = [list(pool.req_pages(r, skip={v for v in pool.paths[r] if wl.nodes[v].depth < n_shared}))
+                 for r in range(wl.bs)]
+    levels = []
+    for l in range(n_shared):
+        segs = []  # (lo, hi, pages, last)
+        r = 0
+        while r < wl.bs:
+            anc = [v for v in pool.paths[r] if wl.nodes[v].depth == l]
+            if anc:
+                v = anc[0]
+                nd = wl.nodes[v]
+                segs.append((r, nd.hi, pool.node_pages[v], PAGE))
+                r = nd.hi
+            else:
+                if len(remaining[r]) < 2:
+                    return None
+                segs.append((r, r + 1, np.array([remaining[r].pop(0)], np.int32), PAGE))
+                r += 1
+        levels.append(segs)
+    segs = [(r, r + 1, np.array(remaining[r], np.int32), int(pool.suf_last[r])) for r in range(wl.bs)]
+    levels.append(segs)
+    return levels
+
+
+def build_multilevel(pool: KVPool, q, n_levels=None, backend=None):
+    """backend=None: the wrapper as shipped (each level is a BatchPrefillWithPagedKVCacheWrapper with
+    backend='auto', which selects the FA3 template on H100). backend='fa2': same wrapper, FA2 template
+    forced on every level (ablation)."""
+    wl, hk = pool.wl, pool.hk
+    levels = level_partition(pool, n_levels)
+    if levels is None:
+        return None
+    qo_cum = np.concatenate([[0], np.cumsum(wl.qo_len)]).astype(np.int32)
+    arrs = []
+    for segs in levels:
+        qo = np.array([qo_cum[s[0]] for s in segs] + [qo_cum[-1]], np.int32)
+        kvp = np.concatenate([[0], np.cumsum([len(s[2]) for s in segs])]).astype(np.int32)
+        idx = np.concatenate([s[2] for s in segs]).astype(np.int32)
+        last = np.array([s[3] for s in segs], np.int32)
+        arrs.append((qo, kvp, idx, last))
+    ws = torch.empty(WS_BYTES, dtype=torch.uint8, device=DEV)
+    w = flashinfer.MultiLevelCascadeAttentionWrapper(len(levels), ws, "NHD")
+    if backend is not None:
+        for pw in w._batch_prefill_wrappers:
+            pw._backend = backend
+
+    def plan():
+        w.plan([_t(a[0]) for a in arrs], [_t(a[1]) for a in arrs], [_t(a[2]) for a in arrs],
+               [_t(a[3]) for a in arrs], HQ, hk, D, PAGE, causal=bool((wl.qo_len > 1).any()), q_data_type=DT)
+    plan()
+    return Variant(f"FI-ML-{len(levels)}" + (f"-{backend}" if backend else ""), lambda: w.run(q, pool.data), plan,
+                   dict(launches=len(levels), n_levels=len(levels)))
+
+
