@@ -1,2 +1,62 @@
 \section{Experiment 1: Kernel performance under input dynamism (paper Sec.~4.2)}\label{sec:exp1}
-\todo{}
+\subsection{Setup}
+As in the paper, we use batch size 16, fp16, head dimension 128 and 32 query heads, with MHA (32 KV heads), GQA-4 (8) and GQA-8 (4). Three sequence-length distributions are used: \emph{constant} (all 1024), \emph{uniform} (integers in $[512,1024]$, mean $\approx$783, coefficient of variation CV $\approx$0.18) and \emph{skewed}. The paper only states ``Zipf distribution with average length 1024''; we therefore use a truncated discrete power law $p(l)\propto l^{-a}$ on $[16,16384]$ with $a$ solved such that the mean is 1024, and rescale each batch to an exact mean of 1024 (average CV $\approx$1.95, lengths between 9 and 12\,031). We draw 10 random batches per distribution. Decode reads a paged KV cache (page size 16, pages randomly shuffled in memory); prefill is causal.
+
+\paragraph{Baselines.} ``FlashInfer'' is the faster of its two decode kernels (CUDA-core, tensor-core) or two prefill templates (FA2, FA3), and ``FlashAttention'' is the fastest of FA2 with a contiguous cache, FA2 with a paged cache (page 256, its minimum) and FA3 with a contiguous cache (FA3 at this commit has no paged KV support). The choice is made per batch, so both libraries get their best kernel; giving FA a contiguous cache is its best case.
+
+\subsection{Results}
+Figure~\ref{fig:fig8} and Table~\ref{tab:fig8} compare our results with the paper. Since our GPU has half the bandwidth, absolute decode utilizations are not comparable; the speedup columns are.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{fig8_decode.png}\\[2pt]
+  \includegraphics[width=0.62\linewidth]{fig8_prefill.png}
+  \caption{Reproduction of paper Fig.~8: decode bandwidth utilization (top) and causal prefill FLOPs utilization (bottom), batch 16, mean over 10 batches. Ours are relative to our GPU's peaks (1.63\,TB/s, 989\,TFLOP/s); paper values are relative to H100 SXM.}
+  \label{fig:fig8}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Utilization (\%) and FlashInfer/FlashAttention speedup. Our speedup is the mean of per-batch kernel-time speedups (min--max over 10 batches); the paper speedup is computed from the bar labels of its Fig.~8.}
+\label{tab:fig8}
+\small
+\begin{tabular}{lll rrr rrr}
+\toprule
+ & & & \multicolumn{3}{c}{Ours (H100 64\,GB)} & \multicolumn{3}{c}{Paper (H100 SXM)}\\
+\cmidrule(lr){4-6}\cmidrule(lr){7-9}
+Kernel & Heads & Lengths & FI & FA & FI/FA & FI & FA & FI/FA\\
+\midrule
+decode & MHA & constant & 86.0 & 85.9 & 1.00 & 73 & 70 & 1.04\\
+decode & MHA & uniform & 81.4 & 82.0 & 0.99 & 65 & 58 & 1.12\\
+decode & MHA & skewed & 82.6 & 75.8 & \textbf{1.09} (1.06--1.16) & 73 & 53 & 1.38\\
+decode & GQA-4 & constant & 63.7 & 66.3 & 0.96 & 43 & 43 & 1.00\\
+decode & GQA-4 & uniform & 59.3 & 58.8 & 1.01 & 43 & 36 & 1.19\\
+decode & GQA-4 & skewed & 63.0 & 47.7 & \textbf{1.35} (1.17--1.70) & 52 & 35 & 1.49\\
+decode & GQA-8 & constant & 53.8 & 58.6 & 0.92 & 32 & 32 & 1.00\\
+decode & GQA-8 & uniform & 49.5 & 49.9 & 0.99 & 29 & 28 & 1.04\\
+decode & GQA-8 & skewed & 52.4 & 39.0 & \textbf{1.36} (1.22--1.62) & 39 & 29 & 1.34\\
+prefill & MHA & constant & 31.9 & 33.6 & 0.95 & 40 & 37 & 1.08\\
+prefill & MHA & uniform & 25.2 & 25.4 & 1.00 & 39 & 34 & 1.15\\
+prefill & MHA & skewed & 54.5 & 45.9 & \textbf{1.19} (1.16--1.23) & 48 & 44 & 1.09\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{What reproduces.} The paper's central claim holds: on \textbf{skewed} batches FlashInfer is faster on every one of the 10 batches, by 1.09$\times$ (MHA decode), 1.35$\times$ (GQA-4), 1.36$\times$ (GQA-8) and 1.19$\times$ (prefill). The GQA ratios are close to the paper's (1.35 vs.\ 1.49; 1.36 vs.\ 1.34 --- computing our ratio as the paper does, from mean utilizations, gives exactly 1.34). Against each FA version separately, FlashInfer beats FA2 in all prefill settings (1.38--1.78$\times$) and in skewed decode (1.36--1.83$\times$), and beats FA3 on skewed batches. FlashInfer's MHA decode reaches 82--86\% of our peak bandwidth.
+
+\paragraph{What does not reproduce.} On \textbf{uniform} and \textbf{constant} batches we observe parity (0.92--1.01$\times$) instead of the paper's 1.00--1.19$\times$. We attribute this to (i) a stronger baseline --- FA3's KV-cache decode kernel on a contiguous cache, while FlashInfer reads shuffled pages --- and (ii) the low imbalance of the uniform distribution (CV 0.18), which FA's own split-KV heuristic handles. The smaller MHA gain on skewed batches (1.09 vs.\ 1.38) is consistent with our GPU's lower bandwidth: a fraction of the SMs is already enough to saturate 1.63\,TB/s, so idle SMs caused by imbalance cost less than on a 3.35\,TB/s GPU. GQA kernels issue fewer, shorter work units and remain imbalance-sensitive, which explains why their gains survive (this explanation is our hypothesis; we did not profile SM occupancy). Prefill utilization on balanced batches is lower than in the paper (25--34\% vs.\ 34--40\%), largely because our GPUs sustain only 75\% of the nominal tensor-core peak.
+
+\subsection{Additional analyses beyond the paper}
+\paragraph{Host overhead and CUDA graphs.}\label{sec:exp1-graph} Kernel time hides a large host cost in FlashInfer~0.2.0: called back-to-back in eager PyTorch, a decode call (plan + run) takes 195--230\,$\mu$s (CUDA-core) and 245--290\,$\mu$s (tensor-core) regardless of problem size, while FA2/FA3 run close to their kernel time. For GQA decode, whose kernels take 20--70\,$\mu$s, eager FlashInfer is therefore 3--10$\times$ slower than FA end-to-end. Captured in a CUDA graph, FlashInfer drops to its kernel time (e.g.\ GQA-4 skewed: 56\,$\mu$s vs.\ FA2 66\,$\mu$s and FA3 72\,$\mu$s) and the ranking of Table~\ref{tab:fig8} holds (Fig.~\ref{fig:extra}a). FlashInfer's advantage thus only materializes in engines that use CUDA graphs. Sec.~\ref{sec:adaptive} traces this overhead to \texttt{run()} rather than \texttt{plan()} and removes it.
+
+\paragraph{Page size.} Reducing FlashInfer's page size from 16 to 1 token (the layout SGLang uses) costs at most 1.5 percentage points of bandwidth utilization (one exception: tensor-core MHA decode on skewed batches, 80\% $\rightarrow$ 75\%), supporting the paper's claim that the block-sparse format is efficient even with very small blocks.
+
+\paragraph{Scalability sweep.} The paper tests a single batch size and mean length. We swept batch size $\in\{1,4,16,64,128\}$ and mean length $\in\{256,1024,4096\}$ (3 batches each; Fig.~\ref{fig:extra}b). FlashInfer's gain is largest for skewed batches of 16--64 requests (up to 1.5--1.6$\times$ for GQA decode at batch 64 and 1.7$\times$ for prefill at mean length 256) and shrinks at batch 128 (1.04--1.30$\times$), where enough requests exist to fill all SMs. Conversely, \textbf{FA is 1.1--1.4$\times$ faster for small batches with short sequences} (batch 1--16, mean 256), where FlashInfer's split-KV + merge path costs more than it saves, and FA3 beats FlashInfer's FA3-style template by 5--15\% for large balanced prefill batches. Finally, FlashInfer's tensor-core decode is much better than its CUDA-core decode for GQA-4 at batch 128 (69--89\% vs.\ 59--70\% bandwidth), but slightly worse at batch $\le$64. \emph{No single kernel is best everywhere}; this observation motivates our first improvement (Sec.~\ref{sec:adaptive}).
+
+\begin{figure}[t]
+  \centering
+  \begin{subfigure}{0.48\linewidth}\includegraphics[width=\linewidth]{cudagraph_vs_eager.png}\caption{Eager vs.\ CUDA-graph per-call latency.}\end{subfigure}\hfill
+  \begin{subfigure}{0.48\linewidth}\includegraphics[width=\linewidth]{sweep_speedup.png}\caption{Best-FlashInfer / best-FA speedup over batch size and mean length.}\end{subfigure}
+  \caption{Analyses beyond the paper.}
+  \label{fig:extra}
+\end{figure}

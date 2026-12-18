@@ -1,2 +1,59 @@
 \section{Experiment 2: End-to-end serving (paper Sec.~4.1)}\label{sec:exp2}
-\todo{}
+\subsection{Setup}
+The paper compares SGLang~v0.3.4 with its FlashInfer attention backend against its Triton backend for Llama~3.1~8B Instruct on one H100, reporting median inter-token latency (ITL) and median time-to-first-token (TTFT) at the highest request rate whose P99 TTFT stays below 200\,ms (paper Fig.~7). We reproduced this setup almost exactly: SGLang~0.3.4, Triton~3.0.0, PyTorch~2.4.0+cu124, CUDA~12.4, fp16, SGLang default server settings (CUDA graphs for decode batches $\le$160, chunked prefill 8192), identical for both backends. SGLang~0.3.4 imports one private FlashInfer helper that 0.2 removed; we re-defined it with the 0.1.6 semantics (a one-function patch). All other calls exist in 0.2.0.post1, and greedy outputs of both backends were checked to be identical. The model weights come from an ungated mirror (\texttt{unsloth/Meta-Llama-3.1-8B-Instruct}) whose checksums match the official Hugging Face files, because our access token for the gated repository was not usable from the cluster.
+
+\paragraph{Workloads.} \emph{ShareGPT}: the ShareGPT~V3 file used by SGLang's \texttt{bench\_serving} (mean prompt 220, mean output 186 tokens). \emph{Variable}: prompts uniform in 512--2048 tokens as in the paper; the output length is not given in the paper, we use uniform 64--256 tokens. Arrivals are Poisson, decoding is greedy with \texttt{ignore\_eos}, and every point is the mean of 3 seeds (standard deviation $\le$1.7\,ms for ITL and $\le$1.2\,ms for TTFT). Server and client run in the same Slurm job.
+
+\paragraph{Radix cache.} With SGLang's prefix (radix) cache on, FlashInfer~0.2 servers crashed with ``CUDA illegal memory access'' in 14 of 20 server instances, always right after a prefill with a 1--7 token cache hit. We saw no crash with Triton, with FlashInfer~0.1.6, with the cache off ($\approx$67k prefills), or with FlashInfer's paged prefill forced to the FA2 template; this points to the FA3-template paged prefill of 0.2.0.post1 (later SGLang versions hard-code FA2 for this wrapper). An isolated unit test under \texttt{compute-sanitizer} was clean, so the bug needs the full server state. The cache-hit rate in these workloads is only 1--2\%, and radix-on runs give the same ITL/TTFT within noise, so our main configuration disables the radix cache for \emph{both} backends.
+
+\subsection{Results}
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{fig7_repro_noradix.png}
+  \caption{Reproduction of paper Fig.~7 (Llama~3.1~8B, SGLang~0.3.4, radix cache off). Hatched: paper (H100 SXM, P99 TTFT\,<\,200\,ms). Solid: ours at fixed request rates and with the paper's selection rule. Mean of 3 seeds.}
+  \label{fig:fig7}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Median ITL and TTFT (ms), Triton (Tr) vs.\ FlashInfer (FI). ``Rule'' = highest rate with P99 TTFT\,<\,200\,ms (rates in req/s in brackets).}
+\label{tab:fig7}
+\small
+\begin{tabular}{llrrrrrr}
+\toprule
+Workload & Point & ITL Tr & ITL FI & ITL speedup & TTFT Tr & TTFT FI & TTFT speedup \\
+\midrule
+\multirow{5}{*}{ShareGPT} & paper & 21.7 & 13.5 & 1.61$\times$ & 49.2 & 38.8 & 1.27$\times$ \\
+ & 4 req/s & 17.8 & 12.9 & 1.38$\times$ & 28.4 & 32.0 & 0.89$\times$ \\
+ & 8 req/s & 33.9 & 13.3 & 2.54$\times$ & 35.0 & 32.1 & 1.09$\times$ \\
+ & 12 req/s & 66.0 & 14.4 & 4.58$\times$ & 43.9 & 33.3 & 1.32$\times$ \\
+ & rule (32 / 28) & 39.8 & 28.9 & 1.38$\times$ & 35.4 & 38.5 & 0.92$\times$ \\
+\midrule
+\multirow{5}{*}{Variable} & paper & 29.6 & 9.1 & 3.25$\times$ & 61.8 & 53.2 & 1.16$\times$ \\
+ & 2 req/s & 15.5 & 12.8 & 1.21$\times$ & 53.8 & 52.0 & 1.03$\times$ \\
+ & 4 req/s & 22.1 & 13.9 & 1.59$\times$ & 58.2 & 54.5 & 1.07$\times$ \\
+ & 6 req/s & 32.2 & 15.0 & 2.15$\times$ & 67.4 & 57.1 & 1.18$\times$ \\
+ & rule (6 / 10) & 32.2 & 20.5 & 1.57$\times$ & 67.4 & 64.7 & 1.04$\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{What reproduces.} Fig.~\ref{fig:fig7} and Table~\ref{tab:fig7} show that, in the paper's software setup, SGLang's FlashInfer backend gives clearly lower ITL than its Triton backend on both workloads, and the gap grows with load. Our ITL speedups (1.4--2.5$\times$ on ShareGPT at 4--8\,req/s, 1.6--2.2$\times$ on Variable at 4--6\,req/s) bracket the paper's 1.61$\times$ and approach its 3.25$\times$ at the highest non-saturated rate. FlashInfer also sustains more load: on Variable, Triton violates the TTFT SLO above 6\,req/s, FlashInfer only above 10\,req/s. On Variable (long prompts), FlashInfer's TTFT is 3--18\% lower, as in the paper.
+
+\paragraph{What does not reproduce.} (i) \emph{TTFT on ShareGPT}: at low and moderate load FlashInfer~0.2 is 4--6\,ms \emph{slower} than Triton (32.0 vs.\ 28.4\,ms at 4\,req/s); it only wins at $\ge$8\,req/s, where Triton's slow decode steps delay prefills. (ii) \emph{Absolute values}: decode of an 8B model at small batch is bound by reading 16\,GB of weights; at our measured 1.48\,TB/s this takes 10.9\,ms, and we measure 11.7\,ms per step at batch~1 ($\approx$93\% of achievable bandwidth). The paper's 9.1\,ms is physically impossible on our GPU, whose floor is twice that of the H100 SXM. (iii) \emph{The SLO rule}: SGLang always schedules prefills first, so P99 TTFT stays under 200\,ms until the server is deeply overloaded (ShareGPT 28--32\,req/s, at only 65--76\% of the offered throughput). There, batches exceed 160, decode leaves the CUDA graph, and ITL is 29--40\,ms. On our hardware the rule selects saturated points, which is why we also report fixed rates.
+
+\subsection{Analysis: where the speedup comes from}
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{decode_step_static.png}
+  \caption{Static decode-step latency through SGLang's ModelRunner (all 32 layers + sampling). Triton with CUDA graphs and the default 128K context (red solid) grows linearly with batch size; with eager execution or a 4K context it matches FlashInfer.}
+  \label{fig:decodestep}
+\end{figure}
+
+\paragraph{The Triton backend has a CUDA-graph artifact.} A static decode benchmark (Fig.~\ref{fig:decodestep}) shows that at batch~128 and 1K-token inputs, Triton with CUDA graphs takes 65.3\,ms per step, but only 26.4\,ms without CUDA graphs or with \texttt{--context-length 4096}; FlashInfer takes 24.8\,ms. The cause is in SGLang~0.3.4's \texttt{triton\_backend.py}: under CUDA graphs the decode kernel is captured for the model's full context length (131\,072 tokens for Llama~3.1), launching $\lceil 131072/64\rceil = 2048$ KV blocks per (request, head group), almost all of which exit immediately. The step cost then grows with batch size regardless of real sequence lengths. This explains why Triton gets \emph{faster} without CUDA graphs (ShareGPT 8\,req/s: 14.5 vs.\ 33.9\,ms) and why its ITL curve is non-monotonic (above 160 running requests SGLang runs decode eagerly, removing the artifact). The paper's Llama~3.1 runs used the same code and context length, so their Triton numbers very likely include it too (Llama~3 with an 8K context would not trigger it).
+
+\paragraph{Fair comparison.} Setting \texttt{--context-length 4096} for both backends changes no request (all are $\le$2304 tokens) but removes the artifact. Then the two backends are at \textbf{parity}: FlashInfer's ITL speedup is 0.90--1.00$\times$ on ShareGPT and 1.02--1.08$\times$ on Variable (4--24 and 2--12\,req/s), and Triton's TTFT is 5--6\,ms better on ShareGPT. This agrees with Exp.~1: FlashInfer's kernel advantage appears for long or skewed KV lengths and is small for short, balanced batches. A simple bound confirms it: the KV cache of Llama~3.1~8B is 128\,KiB per token, so at batch~32 with 1K contexts attention reads $\approx$4.3\,GB per step against 16\,GB of weights, i.e.\ only $\approx$20\% of the step. Even a perfect attention kernel can change 8B ITL by only 10--25\% at these loads; a 3.25$\times$ ITL gain cannot come from attention kernels alone.
+
+\paragraph{Host overhead and FlashInfer versions.} Without CUDA graphs, FlashInfer~0.2 adds 5.1\,ms per decode step at batch~1 (16.8 vs.\ 11.7\,ms), i.e.\ $\approx$160\,$\mu$s per layer -- the per-call host overhead measured in Exp.~1 (Sec.~\ref{sec:exp1-graph}). FlashInfer~0.1.6 (the version SGLang~0.3.4 shipped with) adds only 0.6\,ms. In serving, disabling CUDA graphs raises FlashInfer's ITL from 13.3 to 18.4\,ms (ShareGPT, 8\,req/s). Because SGLang never graphs prefill, the same overhead explains FlashInfer~0.2's worse ShareGPT TTFT: 0.1.6 is 5--7\,ms faster there, and equal or better everywhere else in SGLang~0.3.4. This is exactly the overhead that our FastRun path (Sec.~\ref{sec:adaptive}) removes.
+
+\paragraph{Summary.} The headline result of Fig.~7 -- FlashInfer gives much lower ITL than Triton in SGLang -- reproduces qualitatively and, at moderate load, quantitatively. However, our analysis shows that most of the gap is caused by a CUDA-graph sizing problem in SGLang's Triton backend rather than by FlashInfer's attention kernels; with that removed, the backends are within $\pm$10\% for an 8B model, and FlashInfer~0.2's eager host overhead costs it TTFT on short prompts.
