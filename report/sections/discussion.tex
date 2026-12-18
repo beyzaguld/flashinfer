@@ -1,2 +1,40 @@
 \section{Discussion and conclusion}\label{sec:discussion}
-\todo{}
+\begin{table}[t]
+\centering
+\caption{Summary of what we reproduced and what we improved.}
+\label{tab:summary}
+\small
+\begin{tabular}{p{0.26\linewidth}p{0.66\linewidth}}
+\toprule
+\multicolumn{2}{l}{\textbf{Reproduced}} \\
+\midrule
+Kernels (Fig.~8) & Ranking FlashInfer $>$ FA2/FA3 on skewed batches reproduces; speedup ratios close to the paper (e.g.\ GQA-8 decode 1.36$\times$ vs.\ 1.34$\times$). Absolute utilization differs because our GPU has half the bandwidth. \\
+End-to-end (Fig.~7) & FlashInfer ITL 1.4--2.5$\times$ lower than Triton in SGLang~0.3.4, as in the paper. ShareGPT TTFT does not reproduce (FlashInfer 4--6\,ms slower at low load). \\
+\midrule
+\multicolumn{2}{l}{\textbf{New findings}} \\
+\midrule
+Host overhead & FlashInfer~0.2 costs $\approx$200\,$\mu$s per eager call, located in \texttt{run()} (PyTorch custom-op dispatch); its benefits require CUDA graphs. \\
+Triton artifact & Most of the Fig.~7 ITL gap comes from SGLang's Triton backend sizing its CUDA-graph decode grid for the 128K context; without it the backends are at parity. \\
+Stability & FlashInfer~0.2 + SGLang~0.3.4 crashes with the radix cache (FA3-template paged prefill). \\
+\midrule
+\multicolumn{2}{l}{\textbf{Improved}} \\
+\midrule
+FastRun & Launch cost 184--234\,$\mu$s $\to$ $\approx$15\,$\mu$s, bit-identical outputs; eager attention-only step 1.62$\times$ faster (11.4$\times$ at batch 1--4). \\
+Adaptive dispatch & Guarded decision tree, held-out: 1.4--5.3\% over SGLang's static choice, close to the per-batch oracle; prefill-eager variant fails (0.995). \\
+Fused cascade & 1.07--1.24$\times$ over FA2-forced cascade wrapper, 2.3--3.3$\times$ over the stock wrapper, up to 7.1$\times$ (GQA-4) over flat decode. \\
+Plan selector & Cost model (MAPE 10.2\%): 1.08$\times$ (GQA-4) / 1.26$\times$ (MHA) on held-out agent traces, 4--7\% regret vs.\ oracle. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{What we reproduced.} Table~\ref{tab:summary} summarizes the project. At kernel level (Sec.~\ref{sec:exp1}), FlashInfer's load-balanced scheduler gives the advantage the paper claims on skewed batches, and our speedup ratios match the paper within a few percent although our H100 has half the memory bandwidth; ratios between kernels transfer across GPU variants, absolute bandwidth and FLOP utilization do not. End to end (Sec.~\ref{sec:exp2}), FlashInfer's ITL advantage over Triton in SGLang~0.3.4 reproduces, but the TTFT advantage on ShareGPT does not, and the paper's SLO-based operating point lands in a saturated regime on our slower GPU.
+
+\paragraph{What we learned from reproducing.} The most important lesson is that end-to-end speedups mix many effects. Our ablations show that the large Triton-vs-FlashInfer ITL gap in Fig.~7 is mostly a CUDA-graph sizing artifact of SGLang's Triton backend for models with a 128K context, and that a simple bandwidth bound limits what any attention kernel can gain for an 8B model ($\approx$20\% of the decode step is attention at our loads). FlashInfer's kernel advantage is real (Exp.~1, and +2--8\% ITL on Variable after the artifact is removed), but its eager host overhead in version 0.2 hides it unless the engine uses CUDA graphs, and costs TTFT where prefill is not graphed. Version 0.1.6 was equal or better in SGLang~0.3.4. These findings would not be visible from the paper's figures alone.
+
+\paragraph{What we improved.} Both improvements target weaknesses that our reproduction exposed. (1) FastRun removes FlashInfer~0.2's launch overhead without modifying the library, and the adaptive dispatcher chooses, per batch, the kernel family and configuration that the paper's static heuristic misses. Its gains are honest but modest under CUDA graphs (1--5\%), large in eager mode, and one variant (eager prefill) did not beat the default. (2) For agent workloads, we found that the released cascade wrapper is \emph{slower} than flat decode on Hopper (0.57$\times$), fixed it with a fused cascade path, mapped when shared-prefix formats pay off (roughly when they save more than 100--300\,MB of redundant KV reads per layer), and turned this into a cost-model selector that generalizes to held-out traces. This extends the paper's parallel-generation result (Fig.~10) to tree-shaped prefixes and gives a usable rule for choosing a format.
+
+\paragraph{Limitations.} Our GPU differs from the paper's (half the bandwidth, 64\,GB), so absolute numbers are not comparable. We used FlashInfer~0.2.0.post1 rather than the paper's pre-release, with a small compatibility patch for SGLang, and disabled the radix cache in the main end-to-end runs. The Llama~3.1~70B end-to-end setting was skipped because transferring 140\,GB of weights to the cluster was not feasible in our time budget. The improvements are evaluated at kernel level and with step simulations; they are not yet integrated into SGLang, so their end-to-end effect is estimated, not measured. Synthetic workloads use assumed distributions (e.g.\ log-normal lengths, Variable output lengths).
+
+\paragraph{Future work.} (i) Integrate FastRun and the dispatcher into SGLang's FlashInfer backend and measure end-to-end TTFT/ITL; (ii) fix the Triton CUDA-graph grid size upstream and re-run the comparison on newer SGLang and FlashInfer versions; (iii) report the radix-cache crash with a minimal reproducer; (iv) run the 70B tensor-parallel setting and real agent traces.
+
+\paragraph{Conclusion.} FlashInfer's kernel-level claims reproduce on a different H100 variant, and its end-to-end ITL advantage in SGLang reproduces qualitatively. Careful ablation, however, attributes most of the end-to-end gap to the baseline's configuration rather than to FlashInfer's kernels, and reveals a host-overhead problem in FlashInfer~0.2. Our two improvements address exactly these weaknesses: a launch path and adaptive dispatcher that recover the lost performance, and a fused cascade path with a cost-model selector that makes composable formats pay off for agent workloads.
