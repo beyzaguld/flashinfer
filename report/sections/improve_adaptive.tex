@@ -1,2 +1,84 @@
 \section{Improvement 1: Low-overhead launch path and workload-aware adaptive dispatch}\label{sec:adaptive}
-\todo{}
+\subsection{Motivation}
+Experiment~1 showed that no single attention kernel is best: FlashInfer wins on skewed batches, FA2/FA3 win on tiny batches with short sequences, FA3 wins large balanced prefill batches, FlashInfer's tensor-core decode beats its CUDA-core decode only at large batch with GQA, and eager FlashInfer calls carry $\approx$200\,$\mu$s of host time. FlashInfer's scheduler (paper Sec.~3.3.1) balances work \emph{inside} one kernel and its tile-size heuristic (Sec.~3.2.2) picks tiles, but neither chooses \emph{which} kernel, library or configuration should run a given batch: SGLang hard-codes one static choice per model (tensor cores iff GQA group size $\ge 4$; prefill backend ``auto'', i.e.\ the FA3 template on Hopper). We therefore built (i) a fix for FlashInfer's host overhead and (ii) a per-batch dispatcher.
+
+\subsection{Improvement 1a: FastRun, a low-overhead launch path}
+Measuring host time separately for \texttt{plan()} and \texttt{run()} showed that FlashInfer~0.2.0's eager overhead lies in \texttt{run()}, not in \texttt{plan()}: \texttt{run()} costs 184--234\,$\mu$s per decode call and 191--194\,$\mu$s per prefill call, while \texttt{plan()} costs 47--63\,$\mu$s and FA2/FA3 launch in 11--18\,$\mu$s (Table~\ref{tab:launch}). Reusing the plan across layers therefore does \emph{not} amortize the cost. The cause is the \texttt{torch.library.custom\_op} dispatch layer of PyTorch~2.4 that FlashInfer~0.2 wraps around every kernel. Our \texttt{FastRun} records the custom-op argument list once per plan with a dry run and then calls the underlying implementation directly, substituting only $q$, $k$, $v$. It needs no change to FlashInfer, is CUDA-graph safe, reduces the launch time to $\approx$15\,$\mu$s, and its outputs are \textbf{bit-identical} to the stock path on all 22\,290 FlashInfer measurements. We also found that the FA3-template prefill \texttt{plan()} alone costs 340\,$\mu$s, and that FlashInfer's CUDA-graph-compatible plan (forced split-KV, padded grid) costs up to 1.14--1.20$\times$ more GPU time at batch~1 (1.04--1.08$\times$ on average), a hidden cost of graph compatibility at small batch.
+
+\begin{table}[t]
+\centering
+\caption{Host time per call (median over all measured workloads), $\mu$s.}
+\label{tab:launch}
+\small
+\begin{tabular}{l rrr}
+\toprule
+Kernel & stock \texttt{run()} & FastRun & \texttt{plan()}\\
+\midrule
+FlashInfer decode, CUDA-core & 184 & 14.8 & 55\\
+FlashInfer decode, tensor-core & 232 & 15.0 & 47\\
+FlashInfer prefill, FA2 / FA3 template & 194 / 191 & 13.0 / 13.3 & 69 / 340\\
+FA2 / FA3 decode & 12.3 / 10.8 & -- & --\\
+FA2 / FA3 prefill & 18.3 / 17.2 & -- & --\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Improvement 1b: per-batch adaptive dispatch}
+\paragraph{Design.} Once per generation step, at plan time, the engine already holds the per-request KV lengths on the host. The dispatcher computes 10 cheap features (log batch size; log mean, max and sum of lengths; CV and max/mean of lengths; GQA group; log KV heads; a KV-bytes proxy; a CTA-fill proxy $\log_2(\text{batch}\cdot\text{KV heads}/132)$) and walks a small decision tree; the decision is reused by all layers, like FlashInfer's plan. Candidate pools only contain kernels that read the \emph{same} KV layout, so switching costs nothing at runtime: FlashInfer CUDA-core vs.\ tensor-core decode on page-16 caches (normal or CUDA-graph plan), FlashInfer vs.\ FA2-paged on a shared page-256 cache, and FlashInfer FA2/FA3 templates vs.\ FA2/FA3 varlen for prefill on the same ragged tensors. A cross-library decode pool in which every library gets its preferred layout serves as an upper bound. The deployed model is a cost-sensitive CART tree (depth 1--6, selected by grouped 5-fold cross-validation) with a \emph{guard}: a leaf keeps its choice only if it beat SGLang's default by $\ge$1\% in training, otherwise it falls back to the default. One decision costs 1.3--7.3\,$\mu$s in a tight loop and 7--10\,$\mu$s median (19\,$\mu$s p99) inside the serving loop.
+
+\paragraph{Data.} We timed 9 decode and 4 prefill candidates on 3\,880 decode and 1\,881 prefill workloads (32\,606 measurements; every candidate verified against an fp32 reference, max.\ error $2.4\cdot10^{-3}$). Training uses batch sizes $\{1,\dots,256\}$, mean lengths 128--8192 and the constant/uniform/skewed distributions of Exp.~1. The held-out set (1\,224 decode, 981 prefill workloads) uses \emph{unseen} batch sizes $\{3,6,\dots,192\}$, unseen mean lengths and seeds, and an unseen log-normal length distribution ($\sigma=1$, ShareGPT-like heavy tail; parameters are our assumption).
+
+\begin{figure}[p]
+  \centering
+  \begin{subfigure}{\linewidth}\includegraphics[width=\linewidth]{adapt_fig_best_decode_p16_graph.png}\caption{Best decode kernel per (batch, length), CUDA-graph plans.}\end{subfigure}\\[4pt]
+  \begin{subfigure}{\linewidth}\includegraphics[width=\linewidth]{adapt_fig_speedup_bars.png}\caption{Held-out speedup over SGLang's default.}\end{subfigure}
+  \caption{Adaptive dispatch: the best kernel changes with the workload, and the guarded tree recovers most of the oracle headroom.}
+  \label{fig:adapt}
+\end{figure}
+
+\paragraph{Kernel-level results.} Table~\ref{tab:dispatch} reports geometric-mean speedups over SGLang's default on the held-out set. The guarded tree captures 62--95\% of the oracle headroom in 7 of 8 regimes, is within 2\% of the oracle on 83--89\% of decode workloads (vs.\ 44--77\% for the default), and generalizes to the unseen log-normal distribution (decode under CUDA graphs: 1.022$\times$ vs.\ oracle 1.028$\times$). The best \emph{static} kernel is never better than SGLang's rule, and hand-written rules derived from Exp.~1 are worse than the learned tree in 7 of 8 regimes. The headroom itself is small: SGLang's rule is already near-optimal for large batches, which dominate total time, so time-weighted gains are only 1.003--1.022$\times$. Most of the headroom lies in GQA decode at batch 1--8 (FA3 or CUDA-core decode beat tensor-core decode by 1.1--1.4$\times$) and in skewed GQA-8 decode at batch 48--128 (CUDA-core up to 1.3$\times$ faster).
+
+\begin{table}[t]
+\centering
+\caption{Held-out geometric-mean speedup over SGLang's default heuristic (``tree'' = guarded tree; worst = largest slowdown of the tree vs.\ the default on a single workload).}
+\label{tab:dispatch}
+\small
+\begin{tabular}{l rrrr r}
+\toprule
+Regime & best static & hand rules & \textbf{tree} & oracle & worst\\
+\midrule
+Decode, page 16, CUDA graph & 0.987 & 0.980 & \textbf{1.014} & 1.021 & 1.08$\times$\\
+Decode, page 16, eager & 0.991 & 1.009 & \textbf{1.018} & 1.029 & 1.17$\times$\\
+Decode, page 256 (FI or FA2), CUDA graph & 0.988 & 0.927 & \textbf{1.035} & 1.044 & 1.60$\times$\\
+Decode, any library (upper bound) & 0.990 & 1.018 & \textbf{1.053} & 1.065 & 1.23$\times$\\
+Prefill, GPU time & 1.000 & 1.005 & \textbf{1.027} & 1.038 & 1.12$\times$\\
+Prefill, eager, stock FlashInfer & 1.511 & 1.620 & \textbf{1.626} & 1.656 & 1.36$\times$\\
+Prefill, eager, with FastRun & 1.000 & 1.025 & 0.995 & 1.051 & 1.84$\times$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Simulated serving decode.} To estimate end-to-end impact we simulated 1\,974 decode steps of Llama~3.1~8B shapes (32 layers, 32/8 heads, hidden 4096, MLP 14336) on a serving-like trace (Poisson arrivals, log-normal prompts and outputs, batch 1--204), with one plan per step and 32 layers per step, either attention only or full layers including the GEMMs (Table~\ref{tab:sim}). In eager mode, FastRun plus dispatch makes attention-only steps 1.62$\times$ faster than SGLang's default FlashInfer path (11.4$\times$ at batch 1--4, where steps are host-bound). With the GEMMs of an 8B model the host overhead mostly overlaps with GPU work, so the full-layer gain drops to 2.3\% (FastRun alone 1.4\%). Under CUDA graphs the dispatcher gives +2.4\% (attention only) and +0.9\% (full layer), concentrated at batch 17--64 (+11\% and +3.3\%), but it is 2--3\% slower at batch $\le 16$, a model-transfer error (training used L2-flushed timings).
+
+\begin{table}[t]
+\centering
+\caption{Simulated decode step latency (ms, mean over 1\,974 steps), Llama~3.1~8B shapes, page 16.}
+\label{tab:sim}
+\small
+\begin{tabular}{l rr rr}
+\toprule
+ & \multicolumn{2}{c}{Attention only} & \multicolumn{2}{c}{Full layer}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Policy & all steps & batch 17--64 & all steps & batch 17--64\\
+\midrule
+Eager, SGLang default (FI tensor-core) & 9.556 & 7.834 & 17.315 & 15.736\\
+Eager, FastRun only & 6.037 & 4.698 & 17.068 & 15.523\\
+\textbf{Eager, adaptive + FastRun} & \textbf{5.884} (1.62$\times$) & \textbf{4.307} (1.82$\times$) & \textbf{16.918} (1.023$\times$) & \textbf{15.129} (1.040$\times$)\\
+CUDA graph, SGLang default & 6.017 & 4.665 & 16.730 & 15.112\\
+\textbf{CUDA graph, adaptive} & \textbf{5.877} (1.024$\times$) & \textbf{4.201} (1.110$\times$) & \textbf{16.573} (1.009$\times$) & \textbf{14.629} (1.033$\times$)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Limitations}
+The dispatcher is a selection layer, not a new kernel: its ceiling is the oracle over existing kernels, which on H100 with SGLang's GQA heuristic is only 2--7\% (geometric mean) for decode. The cross-library pool assumes each library's preferred KV layout, which a real engine does not have (FA3 at the paper's commit has no paged KV, FA2 needs pages $\ge$256). The simulation is not a serving engine (no sampling, no prefill interleaving), and the SGLang integration was not attempted. FastRun relies on FlashInfer~0.2.0 internals; later FlashInfer releases removed the custom-op layer for similar reasons, which supports our diagnosis.
