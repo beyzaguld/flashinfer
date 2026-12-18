@@ -251,6 +251,52 @@ def build_decode(lens, Hk, max_padded_bytes, ref_rows=8):
 
 
 # ----------------------------------------------------------------------------- prefill
+def build_prefill(lens, Hk):
+    total = sum(lens)
+    q = torch.randn(total, HQ, D, dtype=DT, device=DEV)
+    k = torch.randn(total, Hk, D, dtype=DT, device=DEV)
+    v = torch.randn(total, Hk, D, dtype=DT, device=DEV)
+    cu = torch.tensor([0] + list(np.cumsum(lens)), dtype=torch.int32, device=DEV)
+    maxL = max(lens)
+    cands = {}
+    for backend in ("fa2", "fa3"):
+        nm = f"FI-R-{backend.upper()}"
+        w = flashinfer.BatchPrefillWithRaggedKVCacheWrapper(ws(nm), "NHD", backend=backend)
+        fr = FastRun(w, "ragged")
+
+        def plan(w=w, fr=fr):
+            w.plan(cu, cu, HQ, Hk, D, causal=True, q_data_type=DT, kv_data_type=DT)
+        plan()
+        fr.capture(q, k, v)
+        cands[nm] = (plan, (lambda w=w: w.run(q, k, v)), (lambda fr=fr: fr(q, k, v)))
+    cands["FA2"] = (None, lambda: fa2_varlen(q, k, v, cu, cu, maxL, maxL, causal=True), None)
+
+    def _fa3():
+        o = fa3.flash_attn_varlen_func(q, k, v, cu, cu, maxL, maxL, causal=True)
+        return o[0] if isinstance(o, tuple) else o
+    cands["FA3"] = (None, _fa3, None)
+    # fp32 reference on a few requests (first, last, longest), causal
+    pick = sorted({0, len(lens) - 1, int(np.argmax(lens))})
+    ref = {}
+    g = HQ // Hk
+    for b in pick:
+        s, L = int(cu[b]), lens[b]
+        if L > 4096:
+            continue
+        qq = q[s:s + L].float()
+        kk = k[s:s + L].float().repeat_interleave(g, dim=1)
+        vv = v[s:s + L].float().repeat_interleave(g, dim=1)
+        sc = torch.einsum("qhd,khd->hqk", qq, kk) / math.sqrt(D)
+        sc.masked_fill_(torch.triu(torch.ones(L, L, dtype=torch.bool, device=DEV), 1), float("-inf"))
+        ref[(s, L)] = torch.einsum("hqk,khd->qhd", sc.softmax(-1), vv)
+
+    def check(out):
+        out = out.float()
+        return max([(out[s:s + L] - r).abs().max().item() for (s, L), r in ref.items()] or [float("nan")])
+    flops = sum(4 * HQ * D * (L * (L + 1) // 2) for L in lens)
+    return cands, check, flops
+
+
 # ----------------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
@@ -305,7 +351,10 @@ def main():
                       lens_max=max(lens), lens_min=min(lens), lens_cv=float(np.std(lens) / np.mean(lens)),
                       lens=" ".join(map(str, lens)))
         try:
-            cands, check, work_amt = build_decode(lens, Hk, a.max_padded_bytes)
+            if mode == "decode":
+                cands, check, work_amt = build_decode(lens, Hk, a.max_padded_bytes)
+            else:
+                cands, check, work_amt = build_prefill(lens, Hk)
         except torch.cuda.OutOfMemoryError as e:
             print("[oom-build]", common, e, flush=True)
             torch.cuda.empty_cache()
