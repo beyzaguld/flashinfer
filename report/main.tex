@@ -1,0 +1,55 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=*}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\graphicspath{{figures/}}
+\renewcommand{\topfraction}{0.85}\renewcommand{\textfraction}{0.1}\renewcommand{\floatpagefraction}{0.6}
+
+\title{Reproducing and Extending FlashInfer:\\ Attention Kernels, End-to-End Serving, and Workload-Aware Improvements\\[4pt]
+\large CS58010 Scalable Learning Systems --- Group 2 --- Draft Project Report}
+\author{Beyzag\"ul Demir \and \c{C}a\u{g}r\i{} Alt\i{}n\"uzengi \and Deniz Elbek}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\input{sections/abstract}
+\end{abstract}
+
+\input{sections/introduction}
+\input{sections/background}
+\input{sections/setup}
+\input{sections/exp1}
+\input{sections/exp2}
+\input{sections/improve_adaptive}
+\input{sections/improve_agent}
+\input{sections/discussion}
+\input{sections/contributions}
+
+\bibliographystyle{plain}
+\begin{thebibliography}{9}
+\bibitem{flashinfer} Z.~Ye, L.~Chen, R.~Lai, W.~Lin, Y.~Zhang, S.~Wang, T.~Chen, B.~Kasikci, V.~Grover, A.~Krishnamurthy, L.~Ceze.
+\newblock FlashInfer: Efficient and Customizable Attention Engine for LLM Inference Serving.
+\newblock In \emph{MLSys}, 2025.
+\bibitem{fa2} T.~Dao. FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning. In \emph{ICLR}, 2024.
+\bibitem{fa3} J.~Shah, G.~Bikshandi, Y.~Zhang, V.~Thakkar, P.~Ramani, T.~Dao. FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision. In \emph{NeurIPS}, 2024.
+\bibitem{sglang} L.~Zheng et al. SGLang: Efficient Execution of Structured Language Model Programs. In \emph{NeurIPS}, 2024.
+\bibitem{vllm} W.~Kwon et al. Efficient Memory Management for Large Language Model Serving with PagedAttention. In \emph{SOSP}, 2023.
+\bibitem{gqa} J.~Ainslie et al. GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints. In \emph{EMNLP}, 2023.
+\bibitem{llama3} A.~Dubey et al. The Llama 3 Herd of Models. arXiv:2407.21783, 2024.
+\end{thebibliography}
+\end{document}
