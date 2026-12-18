@@ -65,3 +65,30 @@ Run: `sbatch --export=ALL,PART=main scripts/run_exp1.sbatch` (`PART` = main | pa
 `python analysis/plot_fig8.py --results results --out results/figures`.
 
 See `results/EXP1_REPORT.md` for results and analysis.
+
+## Experiment 2: end-to-end serving (paper Sec. 4.1, Fig. 7)
+
+SGLang 0.3.4 with the FlashInfer and Triton attention backends, Llama 3.1 8B Instruct (fp16) on one H100,
+ShareGPT and a Variable (512-2048 token prompts) workload. Code in `exp2/`, results and analysis in
+`results/exp2/EXP2_SUMMARY.md`.
+
+## Improvements
+
+* **Low-overhead launch path and adaptive dispatch** (`improve_adaptive/`): `FastRun` removes FlashInfer 0.2's
+  per-call host overhead; a per-batch dispatcher picks the attention kernel. See `results/adaptive/ADAPTIVE_SUMMARY.md`.
+* **Composable formats for agent workloads** (`agent_workload/`): shared-prefix tree workloads, a fused cascade
+  attention path and a cost-model plan selector. See `results/agent/AGENT_SUMMARY.md`.
+
+## Repository layout
+
+| Path | Content |
+|---|---|
+| `scripts/` | offline environment setup, FA3 build, Exp1 job |
+| `bench/`, `analysis/` | Experiment 1 benchmarks and plots |
+| `exp2/` | Experiment 2: SGLang environment, serving benchmark, analysis |
+| `improve_adaptive/` | Improvement 1: FastRun and adaptive dispatcher |
+| `agent_workload/` | Improvement 2: agent workloads and fused cascade |
+| `results/` | all results, figures and per-part summaries |
+| `report/` | LaTeX report (`main.tex`, `sections/`, `figures/`) and compiled `main.pdf` |
+
+Model weights, datasets, Python environments and wheels are not included (they are on the cluster).
