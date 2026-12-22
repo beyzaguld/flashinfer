@@ -1,0 +1,59 @@
+\section{Improvement 2: Composable formats for agent workloads}\label{sec:agent}
+\subsection{Motivation}
+The paper evaluates composable (cascade) formats end to end only for parallel generation on ShareGPT (paper Fig.~10), reporting ITL gains of 1--17\% for $4\le n\le 32$ samples per prompt but losses of 10--19\% at $n=1$, and at kernel level only for one shared prefix with a 128-token suffix (App.~G.2, up to 16$\times$). It covers neither prefix trees nor different shared ratios, and gives no quantitative rule for choosing between a single and a composable format. LLM agents produce such workloads: long shared system prompts and tool descriptions, per-task context, multi-turn histories and tree-shaped branching. We built a benchmark for them, mapped where composable formats pay off on H100, fixed a slowdown of the released cascade, derived a plan selector, and integrated tree attention into SGLang.
+
+\subsection{Method}
+\paragraph{Workload generator.} The KV caches of a decode batch form a prefix forest: a system+tools prompt, per-agent/task context, branch points, and a unique suffix per request. Controlled grids vary the shared ratio $r$ of the average context $T$, the tree depth (1--4), the branching factor, the batch size (4--256), the skew of the unique lengths, and the head configuration (GQA-4 = Llama~3.1~8B; MHA; GQA-8 = Llama~3.1~70B at tensor-parallel degree 4). A random trace generator produces irregular agent batches (1--3 applications with 256--12k-token system prompts, up to 24 tasks, linear conversations or 2--16 branches per step) used as held-out test data.
+
+\paragraph{Variants.} (a) \emph{Flat}: FlashInfer single-format paged decode where every request references the shared prefix pages (memory is shared, but every request reads the prefix), with the CUDA-core (cc) and tensor-core (tc) kernels. (b) FlashInfer's \texttt{MultiLevelCascadeAttentionWrapper}, stock and with the FA2 template forced. (c) Our \textbf{fused cascade}. (d) FA2 with a paged cache and FA3 with a padded cache. All 15\,915 measured runs (998 distinct workloads) matched an fp32 reference (max.\ abs.\ error $9.3\cdot10^{-4}$). Timing follows Exp.~1 with 20 calls; replaying the plans from CUDA graphs changes the reported averages by at most 7\%, and those of our selector by at most 1\%.
+
+\subsection{Ablation: the released cascade wrapper is slow on Hopper}\label{sec:cascadeablation}
+The stock wrapper builds every level from a prefill wrapper with \texttt{backend="auto"}. On H100, ``auto'' selects the FA3 template, which is inefficient for the one-token (decode) unique level, and a page-index conversion kernel runs on every call. Over 910 decode configurations the stock wrapper runs at \textbf{0.57$\times$} the speed of flat decode (geometric mean; 0.45$\times$ for GQA-4, 1.06$\times$ for MHA). Forcing its FA2 template, a one-line change, recovers most of the loss (1.06$\times$ overall). For example, at $r=0.5$, batch 256, GQA-4 it takes 5\,767\,$\mu$s stock and 1\,456\,$\mu$s with the FA2 template; flat decode takes 1\,473\,$\mu$s.
+
+\subsection{Improvement 2a: a depth-independent fused cascade}
+Our implementation uses (1) a single multi-query prefill launch in which every shared tree node of \emph{all} levels is one ``request'' whose queries are all requests below it, so FlashInfer's load balancer sees all levels at once; (2) a single flat decode launch over each request's non-shared ancestors plus its suffix (no KV data is moved); and (3) one Triton kernel that merges a variable number of attention states per query. The number of kernels (3--6) is independent of tree depth, and any subset of nodes can be shared without extra launches. With the same nodes shared, our cascade is 1.07$\times$/1.14$\times$/1.19$\times$/1.24$\times$ faster than the FA2-forced wrapper for depth 1/2/3/4 (GQA-4, $r=0.9$; for MHA 1.02--1.07$\times$). In the most favourable case, one 16K-token prefix shared by 256 requests, sharing is 7.1$\times$ (GQA-4) and 14.2$\times$ (MHA) faster than the best flat decode; the FA2-forced wrapper reaches 6.9$\times$ and 14.2$\times$ there, so this gain belongs to the format, and our fused path matters for deeper trees.
+
+\subsection{When do composable formats pay off?}
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{agent_regimes.pdf}
+  \caption{Speedup of our fused cascade (all nodes shared) over the best flat decode, for all decode configurations. Shaded: the break-even band of 100--300\,MB of redundant KV reads per layer.}
+  \label{fig:agentmap}
+\end{figure}
+
+Flat paged decode already shares prefix \emph{memory}, and repeated reads are cheap: our cost model prices them at 0.08--0.09\,$\mu$s/MB for the tensor-core kernel (11--12\,TB/s) versus 0.65\,$\mu$s/MB for a first read from HBM, which is consistent with concurrent requests hitting in the 50\,MB L2 cache. At batch 64 and $r=0.99$ (GQA-4, $T=4096$), flat decode takes 131.5\,$\mu$s instead of 710.7\,$\mu$s without sharing; our cascade takes 49.2\,$\mu$s. Consequently (Fig.~\ref{fig:agentmap}):
+\begin{itemize}
+  \item a cascade wins only when the flat plan's \emph{redundant} KV reads exceed roughly \textbf{100--300\,MB per layer}: it wins in none of 235 configurations below 100\,MB, in 26\% between 100 and 300\,MB, and in 84\% above. For GQA-4 at $T=4096$ it gains 1.2--1.7$\times$ at $r=0.9$ and batch $\ge 32$, and 2.6--4.1$\times$ at $r=0.99$ and batch $\ge 64$;
+  \item in the same setting it loses at batch 4--8 for every ratio (0.74--0.98$\times$; down to 0.67$\times$ in CUDA graphs), and for appends of 128 new tokens it is at best neutral (0.68--1.02$\times$): sharing is a decode and short-append optimization;
+  \item GQA-8 shapes (1\,KB of KV per token and layer, against 4\,KB for GQA-4 and 16\,KB for MHA) almost never win.
+\end{itemize}
+In the paper's parallel-generation setting (batch 64), 4096-token prompts give 1.20--1.82$\times$ for $n=8$--64, while 256-token prompts \emph{lose} (0.80--0.89$\times$). This fits the paper's remark that short real prefixes limit the benefit, but we did not run its serving engine and cannot confirm its gains at $n=4$.
+
+\subsection{Improvement 2b: a workload-statistics plan selector}
+We fit a 9-parameter linear cost model per decode kernel with non-negative least squares on 3\,623 measured plans (mean test error 10.2\%). It prices first reads at 1.55\,TB/s, close to our measured bandwidth. The model yields a rule per tree node $v$ that needs only the number of requests $n_v$ below it and its length $L_v$, which a radix-tree prefix cache already stores: sharing saves time only if $n_v\ge 3$ (tc) or $n_v\ge 2$ (cc), and the total saving must exceed the $\approx$12\,$\mu$s fixed cost of the extra kernels. For GQA-4 a node shared by 4 requests needs $\ge$19.8k tokens, by 16 requests $\ge$3.2k, by 64 requests $\ge$800 (4--5$\times$ fewer for MHA).
+
+\begin{table}[t]
+\centering
+\caption{Held-out agent traces (200 GQA-4, 60 MHA; wrapper rows 199 and 59). Speedup = geometric mean vs.\ flat tc decode; regret = slowdown vs.\ the per-trace oracle. FA2-forced: all levels, or only the roots shared.}
+\label{tab:selector}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{l rr rr}
+\toprule
+ & \multicolumn{2}{c}{GQA-4} & \multicolumn{2}{c}{MHA}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Policy & speedup & regret & speedup & regret\\
+\midrule
+Always flat (tc) & 1.00 & 15.3\% & 1.00 & 31.1\%\\
+Best FlashAttention & 0.71 & 62.2\% & 0.68 & 91.9\%\\
+FlashInfer cascade, stock & 0.41 & 179.2\% & 0.97 & 34.7\%\\
+FA2-forced, all levels & 0.83 & 38.9\% & 1.11 & 17.8\%\\
+FA2-forced, roots only & 0.97 & 18.8\% & 1.19 & 10.1\%\\
+Ours, always all nodes & 0.95 & 21.7\% & 1.23 & 6.3\%\\
+\textbf{Ours, selector} & \textbf{1.08} & \textbf{6.7\%} & \textbf{1.26} & \textbf{3.9\%}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The selector ran online on 260 held-out random agent traces, and its chosen plan was measured next to all baselines (Table~\ref{tab:selector}). It reaches 1.08$\times$ (GQA-4) and 1.26$\times$ (MHA) over flat tc decode, i.e.\ 1.06$\times$ and 1.18$\times$ over the better flat kernel of each trace, while always sharing is slower than flat for GQA-4. A model trained only on the synthetic grids performs almost as well (1.07$\times$, 7.7\% regret), so the rule transfers to unseen tree shapes. With one \texttt{plan()} per step and 32 layers, the gains fall to 1.05$\times$ and 1.23$\times$. This excludes the decision itself, which takes 232\,$\mu$s in our Python prototype and would cancel the GQA-4 gain; the server integration therefore uses a simpler rule and a planner in C++.
+

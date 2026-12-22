@@ -1,7 +1,8 @@
 # CS58010 Group 2: FlashInfer reproduction on MareNostrum 5
 
 Cluster location (shared group space): `/gpfs/projects/etur76/flashinfer-repro`
-This repository holds the code, results and report of the project.
+This repository holds the code, results and report of the project. The final report is
+[`report_final/CS58010_Group2_Final_Report.pdf`](report_final/CS58010_Group2_Final_Report.pdf).
 
 ## Environment
 
@@ -17,7 +18,8 @@ This repository holds the code, results and report of the project.
 | Triton | 3.0.0 | |
 
 The cluster has no internet. All wheels are in `wheels/` (installed with `--no-index`); the exact
-package set is in `scripts/requirements.lock` and `env/pip_freeze.txt`.
+package set is in `scripts/requirements.lock` and `scripts/pip_freeze_cluster.txt`; training the dispatcher also needs
+scikit-learn.
 
 ### Using it in a job (always use compute nodes, via sbatch)
 
@@ -26,8 +28,7 @@ source /gpfs/projects/etur76/flashinfer-repro/scripts/common.sh   # loads cuda/1
 python your_script.py
 ```
 
-`common.sh` keeps every cache (pip, triton, torch extensions) under the project directory, because
-the home quota is almost full (71/80 GB).
+`common.sh` keeps every cache (pip, triton, torch extensions) under the project directory.
 
 Slurm: account `etur76`. Use `acc_debug` (max 2 h, **1 job at a time per user**, starts quickly) or `acc_ehpc` (max 3 days, priority queue).
 
@@ -61,7 +62,8 @@ Slurm: account `etur76`. Use `acc_debug` (max 2 h, **1 job at a time per user**,
   (`triton.testing.do_bench`, also L2-flushed) is stored in the `wall_ms` column.
 * Correctness: every kernel is compared against an fp32 reference (decode) or FA2 (prefill), see `max_abs_err`.
 
-Run: `sbatch --export=ALL,PART=main scripts/run_exp1.sbatch` (`PART` = main | pagesize | sweep | all), then
+Run: `sbatch --export=ALL,PART=main scripts/run_exp1.sbatch` (`PART` = main | pagesize | sweep | all) and, in a GPU
+job, `python bench/bench_cudagraph.py` (eager against CUDA graph), then
 `python analysis/plot_fig8.py --results results --out results/figures`.
 
 See `results/EXP1_REPORT.md` for results and analysis.
@@ -72,12 +74,44 @@ SGLang 0.3.4 with the FlashInfer and Triton attention backends, Llama 3.1 8B Ins
 ShareGPT and a Variable (512-2048 token prompts) workload. Code in `exp2/`, results and analysis in
 `results/exp2/EXP2_SUMMARY.md`.
 
+Setup: download the wheels in `exp2/scripts/sglang_wheel_urls.txt` to `wheels_sglang/`, copy the FlashInfer wheel there, and
+run `sbatch exp2/scripts/setup_sglang.sbatch`. Experiment: `bash exp2/scripts/submit_main.sh`, then
+`sbatch exp2/scripts/analyze.sbatch`.
+
 ## Improvements
 
 * **Low-overhead launch path and adaptive dispatch** (`improve_adaptive/`): `FastRun` removes FlashInfer 0.2's
   per-call host overhead; a per-batch dispatcher picks the attention kernel. See `results/adaptive/ADAPTIVE_SUMMARY.md`.
 * **Composable formats for agent workloads** (`agent_workload/`): shared-prefix tree workloads, a fused cascade
   attention path and a cost-model plan selector. See `results/agent/AGENT_SUMMARY.md`.
+* **Tree attention in SGLang** (`improve_tree/`): the server integration of the composable-format work. A whole prefix
+  tree runs in one launch of FlashInfer's paged prefill kernel, with mixed prefill/decode steps and incremental
+  matching of waiting requests against the prefix cache.
+
+### Running tree attention
+
+The server uses the environment of Experiment 2. `patch_sglang034_prefill_backend.py` lets the `stock` build select the FA2
+prefill template, and `improve_tree/install.sh` builds a patched copy of SGLang 0.3.4 in `improve_tree/build`. The server flag
+`--enable-tree-attention` turns tree attention on, and SGLang's `--enable-mixed-chunk` adds mixed steps.
+
+```bash
+python exp2/scripts/patch_sglang034_prefill_backend.py
+bash improve_tree/install.sh
+sbatch improve_tree/bench/run.sbatch tree prefix 1
+```
+
+The arguments are the build (`stock`, `flat`, `flat-mixed`, `tree-decode`, `tree`), the sweep (`concurrency`, `prefix`,
+`apps`, `rate`, `parallel`, `agents`, `queue`, `levels`, `outputs`) and the seeds. Results of three seeds are in
+`results/tree/raw/`, and `python improve_tree/bench/summarize.py results/tree/raw results/tree/summary.csv` averages them.
+`results/tree/ablation/` holds comparisons with variants that are not part of this code, such as two launches, other sharing
+levels, the flat build on CUDA cores (`TENSOR_CORE_GROUP_SIZE = 64`) and a 70B-shaped model. `output_agreement.csv` is
+written by `improve_tree/bench/compare_outputs.py <folder>` from the texts of the `outputs` sweep.
+
+## Figures of the report
+
+```bash
+python analysis/plot_report.py --out report_final/figures
+```
 
 ## Repository layout
 
@@ -87,9 +121,18 @@ ShareGPT and a Variable (512-2048 token prompts) workload. Code in `exp2/`, resu
 | `bench/`, `analysis/` | Experiment 1 benchmarks and plots |
 | `exp2/` | Experiment 2: SGLang environment, serving benchmark, analysis |
 | `improve_adaptive/` | Improvement 1: FastRun and adaptive dispatcher |
-| `agent_workload/` | Improvement 2: agent workloads and fused cascade |
-| `improve_tree/` | Improvement 3: one-launch tree attention and incremental queue matching for shared prefixes in SGLang |
+| `agent_workload/` | Improvement 2: agent workloads, fused cascade and plan selector |
+| `improve_tree/` | Improvement 2, server integration: tree attention in SGLang |
 | `results/` | all results, figures and per-part summaries |
-| `report/` | LaTeX report (`main.tex`, `sections/`, `figures/`) and compiled `main.pdf` |
+| `report_final/` | final report: LaTeX sources and compiled PDF |
+| `report/` | draft report |
 
 Model weights, datasets, Python environments and wheels are not included (they are on the cluster).
+
+## Contributions
+
+| Member | Work | Folders |
+|---|---|---|
+| Beyzagül Demir | environment, Experiment 1, Improvement 1 | `scripts/`, `bench/`, `analysis/`, `improve_adaptive/` |
+| Çağrı Altınüzengi | SGLang serving benchmarks, Experiment 2 | `exp2/` |
+| Deniz Elbek | Improvement 2 and its SGLang integration | `agent_workload/`, `improve_tree/` |

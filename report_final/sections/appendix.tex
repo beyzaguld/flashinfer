@@ -1,0 +1,176 @@
+\section{Kernel benchmarks: full results}\label{app:exp1}
+Table~\ref{tab:fig8} lists the values behind Fig.~\ref{fig:fig8} with the spread over the 10 batches, Fig.~\ref{fig:launch} the cost of eager launches, and Fig.~\ref{fig:extra} the sweep over batch size and length.
+
+\begin{table*}[t]
+\centering
+\caption{Utilization (\%) and FlashInfer/FlashAttention speedup. Our speedup is the mean of per-batch kernel-time speedups (min--max over 10 batches; one batch for constant length); the paper speedup is computed from the bar labels of its Fig.~8.}
+\label{tab:fig8}
+\small
+\begin{tabular}{lll rrr rrr}
+\toprule
+ & & & \multicolumn{3}{c}{Ours (H100 64\,GB)} & \multicolumn{3}{c}{Paper (H100 SXM)}\\
+\cmidrule(lr){4-6}\cmidrule(lr){7-9}
+Kernel & Heads & Lengths & FI & FA & FI/FA & FI & FA & FI/FA\\
+\midrule
+decode & MHA & constant & 86.0 & 85.9 & 1.00 & 73 & 70 & 1.04\\
+decode & MHA & uniform & 81.4 & 82.0 & 0.99 & 65 & 58 & 1.12\\
+decode & MHA & skewed & 82.6 & 75.8 & \textbf{1.09} (1.06--1.16) & 73 & 53 & 1.38\\
+decode & GQA-4 & constant & 63.7 & 66.3 & 0.96 & 43 & 43 & 1.00\\
+decode & GQA-4 & uniform & 59.3 & 58.7 & 1.01 & 43 & 36 & 1.19\\
+decode & GQA-4 & skewed & 63.0 & 47.7 & \textbf{1.35} (1.17--1.70) & 52 & 35 & 1.49\\
+decode & GQA-8 & constant & 53.8 & 58.5 & 0.92 & 32 & 32 & 1.00\\
+decode & GQA-8 & uniform & 49.5 & 49.9 & 0.99 & 29 & 28 & 1.04\\
+decode & GQA-8 & skewed & 52.4 & 39.0 & \textbf{1.36} (1.22--1.62) & 39 & 29 & 1.34\\
+prefill & MHA & constant & 31.9 & 33.6 & 0.95 & 40 & 37 & 1.08\\
+prefill & MHA & uniform & 25.2 & 25.4 & 1.00 & 39 & 34 & 1.15\\
+prefill & MHA & skewed & 54.5 & 45.8 & \textbf{1.19} (1.16--1.23) & 48 & 44 & 1.09\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\linewidth]{exp1_launch.pdf}
+  \caption{Time per decode call of the three decode settings, batch 16, lengths as in Fig.~\ref{fig:fig8}, called in eager mode (faded) and replayed from a CUDA graph (solid), with a warm L2 cache. Mean of 3 batches (one for constant length).}
+  \label{fig:launch}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\linewidth]{exp1_sweep.pdf}
+  \caption{Speedup of the best FlashInfer kernel over the best FlashAttention kernel for different batch sizes and mean lengths $L$ (uniform lengths are drawn from $[L/2,L]$). Open markers: in some batches the padded cache of FA3 did not fit in the 12\,GB we allowed, and FA2 with pages is the only baseline there. Prefill at batch 128 and $L=4096$ was not run.}
+  \label{fig:extra}
+\end{figure*}
+
+\section{Adaptive dispatch: additional results}\label{app:adaptive}
+Fig.~\ref{fig:adapt} shows which decode kernel is fastest per workload, and Table~\ref{tab:sim} gives the simulated step latencies. For batch sizes 17--64 the dispatcher always picks CUDA cores, so it gains nothing over SGLang's kernel there; its gain comes mostly from larger batches.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\linewidth]{adaptive_best_kernel.pdf}
+  \caption{The faster of FlashInfer's two decode kernels per batch size and mean length (training workloads, page 16, CUDA-graph plans), with its speedup over the other one. SGLang~0.3.4 always uses CUDA cores, the static rule uses tensor cores for GQA-4 and GQA-8.}
+  \label{fig:adapt}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Simulated decode step latency (ms, mean over 1\,974 steps), Llama~3.1~8B shapes, page 16. ``CUDA cores'' is the kernel SGLang~0.3.4 uses, ``tensor cores'' the choice of the static rule.}
+\label{tab:sim}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{l rr rr}
+\toprule
+ & \multicolumn{2}{c}{Attention only} & \multicolumn{2}{c}{Full layer}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Policy & all & batch & all & batch\\
+ & steps & 17--64 & steps & 17--64\\
+\midrule
+\multicolumn{5}{l}{\emph{Eager}}\\
+CUDA cores & 9.206 & 6.422 & 17.823 & 15.371\\
+Tensor cores & 9.556 & 7.834 & 17.315 & 15.736\\
+CUDA cores + FastRun & 6.553 & 4.322 & 17.578 & 15.140\\
+Tensor cores + FastRun & 6.037 & 4.698 & 17.068 & 15.523\\
+Dispatcher + FastRun & \textbf{5.884} & \textbf{4.307} & \textbf{16.918} & \textbf{15.129}\\
+\midrule
+\multicolumn{5}{l}{\emph{CUDA graph}}\\
+CUDA cores & 6.561 & 4.218 & 17.255 & 14.667\\
+Tensor cores & 6.017 & 4.665 & 16.730 & 15.112\\
+Dispatcher & \textbf{5.877} & \textbf{4.201} & \textbf{16.573} & \textbf{14.629}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Fused cascade: additional results}\label{app:agent}
+Fig.~\ref{fig:agentheat} compares the three cascade implementations over the shared ratio and the batch size.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\linewidth]{agent_cascade_map.pdf}
+  \caption{Speedup over the best flat decode for one shared prefix, by shared ratio and batch size ($T=4096$, skewed suffix lengths, CUDA-graph replay), for FlashInfer's stock cascade wrapper, the same wrapper with the FA2 template forced, and our fused cascade.}
+  \label{fig:agentheat}
+\end{figure*}
+
+\section{Tree attention in SGLang: setup and further ablations}\label{app:server}
+\paragraph{Setup.} One H100, SGLang~0.3.4, Llama~3.1~8B in fp16, greedy decoding, default server settings except for CUDA graphs up to batch 512 for our builds. Prompts are cut from ShareGPT; private parts have 256 tokens on average and outputs 64--256 tokens. Exceptions: at fixed rates (Table~\ref{tab:serverlatency}) and in the comparison of one and two launches, private parts have 512 tokens on average (1\,500 without sharing) and outputs 96--160 tokens. Parallel generation samples 8 or 32 outputs at temperature~1 from prompts of 2\,048 tokens on average. The agent workload has 32 clients with 2--5 turns, 400-token tasks, 250-token tool results and 48--160 output tokens per call. Clients are closed-loop unless a rate is given; throughput counts all generated tokens over the whole run. The sweeps of Fig.~\ref{fig:server}, except the prefix-tree and queue workloads, were measured before incremental queue matching was added; repeating 20 runs of the flat and full builds with the final code gave 0.99--1.03$\times$ of these values.
+
+\paragraph{Outputs.} We compared the generated text of 400 greedy requests (8K prefix, 64 clients, three seeds, two runs per build). The full and flat builds agree on 357--367 of them. A change of kernel alone has the same effect: moving only the decode kernel of the flat build from tensor to CUDA cores leaves 360--365 equal outputs. Repeated runs of one build agree on 376--397 (stock), 399--400 (flat), 377--400 (tree decode) and 363--374 (full build) outputs. The accuracy of the tree launch itself is tested against an fp32 reference (largest allowed error 0.02).
+
+\paragraph{The 40\% rule.} We timed the tree launch and flat decode on 1\,115 synthetic batches with a single shared level (five head configurations, prefixes of 512--16K tokens). Averaged over the batches, the tree launch is 1.17$\times$ faster when it reads 20--30\% of the tokens of flat decode, 1.04$\times$ at 30--40\%, and equal or slower above.
+
+\paragraph{Latency.} Table~\ref{tab:serverlatency} gives latencies at fixed request rates.
+
+\begin{table}[t]
+\centering
+\caption{Poisson arrivals, 8K shared prefix: mean time per output token (TPOT) and median TTFT in ms, mean of 3 seeds.}
+\label{tab:serverlatency}
+\footnotesize
+\begin{tabular}{l rrrr rrrr}
+\toprule
+ & \multicolumn{4}{c}{TPOT} & \multicolumn{4}{c}{TTFT}\\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+req/s & stock & flat & tree & +mix & stock & flat & tree & +mix\\
+\midrule
+4 & 18.3 & 15.8 & 15.1 & 14.5 & 48 & 38 & 36 & 39\\
+8 & 34.7 & 21.4 & 18.1 & 16.4 & 56 & 44 & 38 & 43\\
+12 & 97.6 & 35.5 & 22.7 & 19.2 & 79 & 51 & 42 & 49\\
+16 & 164.9 & 64.4 & 31.7 & 23.5 & 95 & 62 & 47 & 58\\
+20 & 228.9 & 110.0 & 46.5 & 31.6 & 122 & 79 & 54 & 72\\
+24 & 262.3 & 160.2 & 73.5 & 46.1 & 179 & 111 & 63 & 102\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{One launch or two.} On the 260 held-out agent traces of Sec.~\ref{sec:agent}, replayed from CUDA graphs, one launch over all shared nodes is 1.26$\times$ (GQA-4) and 1.38$\times$ (MHA) faster than flat tensor-core decode, and 1.36$\times$ and 1.11$\times$ faster than a two-launch cascade that shares the same nodes. Without any selection this is also more than the selector of Improvement~2b reaches with separate launches (Table~\ref{tab:selector}). In the server we compared the two with 64 concurrent requests (128 without sharing), using development versions of the integration: over 11 pairs of runs (8K, four times 8K and 32K prefixes, and no sharing) one launch is 1.00--1.05$\times$ faster. The two-launch cascade itself is 1.13--1.17$\times$ faster than flat decode at 8K and 1.58--1.62$\times$ at 32K.
+
+\paragraph{Mixed steps.} Is SGLang's own mixed mode enough? On the flat build it gives 1.06--1.08$\times$ the throughput with shared prefixes of at most 2K tokens, but 0.98$\times$ at 8K and 0.91$\times$ at 32K (128 requests), and only 0.87$\times$ with an 8K prefix and 512 requests. In our build the new tokens can read a cached prefix in the same launch as the decoding requests, and at 128 requests mixed steps add 1.09--1.13$\times$ to tree decode for all prefix lengths.
+
+\paragraph{All tree levels or one.} Table~\ref{tab:levels} compares sharing all levels of the tree with sharing only the prefix common to the whole batch, and with sharing the best single level for each group of requests. The three variants use the same kernel and differ only in the plan. In the last three trees the batch-wide prefix saves too few reads for the 40\% rule, so those runs use flat decode.
+
+\begin{table}[t]
+\centering
+\caption{Output tokens/s of tree decode when different levels of the prefix tree are shared ($c$ = concurrent requests, mean of 3 seeds). $n{\times}L$: $n$ children per node with $L$ tokens each.}
+\label{tab:levels}
+\footnotesize
+\begin{tabular}{l r rrrr}
+\toprule
+Prefix tree & $c$ & flat & batch-wide & best level & all levels\\
+\midrule
+\multirow{2}{*}{8K, 32$\times$2K} & 128 & 2\,060 & 2\,686 & 2\,721 & 2\,890\\
+ & 256 & 2\,453 & 3\,384 & 3\,893 & 3\,973\\
+\multirow{2}{*}{2K, 4$\times$4K, 4$\times$4K} & 128 & 2\,020 & 2\,047 & 2\,780 & 2\,804\\
+ & 256 & 2\,362 & 2\,407 & 3\,910 & 3\,892\\
+\multirow{2}{*}{4K, 4 levels of 2$\times$2K} & 128 & 1\,878 & 1\,914 & 2\,799 & 2\,850\\
+ & 256 & 2\,158 & 2\,202 & 3\,840 & 3\,870\\
+\multirow{2}{*}{1K, 8$\times$1K, 4$\times$1K} & 128 & 3\,136 & 3\,129 & 3\,354 & 3\,391\\
+ & 256 & 4\,107 & 4\,126 & 4\,738 & 4\,726\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The full tree is 1.00--1.06$\times$ as fast as the best single level. A second sweep under an 8K common prefix, with documents of 2K--8K tokens used by 2--8 requests each, gives 1.02--1.10$\times$ (1.02--1.12$\times$ with mixed steps); the gain is largest for 4K documents shared by two requests.
+
+\paragraph{Long waiting queues.} SGLang~0.3.4 matches every waiting prompt against its radix cache at every scheduling call. With 128 running requests, sixteen 8K prefixes and 512 clients, stock SGLang drops to 936 tokens/s, against 2\,200 for the flat build and 2\,986 for the full build, which resume each match where the previous one ended; without a waiting queue stock reaches 1\,510, and with 1\,024 clients 649. The same idea is proposed in an open SGLang pull request~\cite{sglangresume}.
+
+\paragraph{Larger model.} With a random-weight model of Llama~3~70B shape on four GPUs (one seed, 128 requests), the full build reaches 1.10$\times$, 1.13$\times$, 1.21$\times$ and 1.47$\times$ the throughput of the flat build with shared prefixes of 0, 2K, 8K and 32K tokens. Random weights are enough to measure speed, but say nothing about output quality.
+
+\section{Repository guide}\label{app:repo}
+Table~\ref{tab:repo} lists the code and data behind each part of the report. All figures of this report are drawn from the raw data by \texttt{analysis/plot\_report.py}.
+
+\begin{table}[t]
+\centering
+\caption{Code and data per section.}
+\label{tab:repo}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{l l l}
+\toprule
+Section & Code & Data (\texttt{results/})\\
+\midrule
+Exp.~1 (Sec.~\ref{sec:exp1}) & \texttt{bench}, \texttt{analysis} & \texttt{*.csv}\\
+Exp.~2 (Sec.~\ref{sec:exp2}) & \texttt{exp2} & \texttt{exp2}\\
+Impr.~1 (Sec.~\ref{sec:adaptive}) & \texttt{improve\_adaptive} & \texttt{adaptive}\\
+Impr.~2a, 2b (Sec.~\ref{sec:agent}) & \texttt{agent\_workload} & \texttt{agent}\\
+Impr.~2c (Sec.~\ref{sec:server}) & \texttt{improve\_tree} & \texttt{tree}\\
+\bottomrule
+\end{tabular}
+\end{table}

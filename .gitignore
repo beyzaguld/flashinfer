@@ -5,3 +5,6 @@ improve_tree/build/
 report/*.aux
 report/*.log
 report/*.out
+report_final/*.aux
+report_final/*.log
+report_final/*.out

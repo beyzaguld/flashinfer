@@ -1,0 +1,68 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage[font=footnotesize,labelfont=bf,labelsep=period,justification=justified,singlelinecheck=true]{caption}
+\usepackage{microtype}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=*}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black}
+\graphicspath{{figures/}}
+\renewcommand{\topfraction}{0.9}\renewcommand{\dbltopfraction}{0.9}\renewcommand{\textfraction}{0.07}\renewcommand{\floatpagefraction}{0.8}\renewcommand{\dblfloatpagefraction}{0.8}
+\setlength{\textfloatsep}{9pt plus 2pt minus 3pt}\setlength{\dbltextfloatsep}{9pt plus 2pt minus 3pt}\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\makeatletter\setlength{\@fptop}{0pt}\setlength{\@dblfptop}{0pt}\makeatother
+\setcounter{topnumber}{3}\setcounter{dbltopnumber}{2}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\thetable}{\arabic{table}}
+\renewcommand{\paragraph}[1]{\par\addvspace{2pt}\noindent\textbf{#1}\hspace{0.5em}\ignorespaces}
+
+\title{\LARGE Reproducing and Extending FlashInfer: Attention Kernels,\\ End-to-End Serving, and Workload-Aware Improvements}
+\author{\IEEEauthorblockN{Beyzag\"ul Demir, \c{C}a\u{g}r\i{} Alt\i{}n\"uzengi, Deniz Elbek}
+\IEEEauthorblockA{CS58010 Scalable Learning Systems, Group 2\\
+Code and data: \url{https://github.com/beyzaguld/flashinfer}}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\input{sections/abstract}
+\end{abstract}
+
+\input{sections/introduction}
+\input{sections/background}
+\input{sections/setup}
+\input{sections/exp1}
+\input{sections/exp2}
+\input{sections/improve_adaptive}
+\input{sections/improve_agent}
+\input{sections/improve_server}
+\input{sections/discussion}
+\input{sections/contributions}
+
+\begin{thebibliography}{10}
+\bibitem{flashinfer} Z.~Ye, L.~Chen, R.~Lai, W.~Lin, Y.~Zhang, S.~Wang, T.~Chen, B.~Kasikci, V.~Grover, A.~Krishnamurthy, L.~Ceze.
+\newblock FlashInfer: Efficient and Customizable Attention Engine for LLM Inference Serving.
+\newblock In \emph{MLSys}, 2025.
+\bibitem{fa2} T.~Dao. FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning. In \emph{ICLR}, 2024.
+\bibitem{fa3} J.~Shah, G.~Bikshandi, Y.~Zhang, V.~Thakkar, P.~Ramani, T.~Dao. FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision. In \emph{NeurIPS}, 2024.
+\bibitem{sglang} L.~Zheng et al. SGLang: Efficient Execution of Structured Language Model Programs. In \emph{NeurIPS}, 2024.
+\bibitem{gqa} J.~Ainslie et al. GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints. In \emph{EMNLP}, 2023.
+\bibitem{llama3} A.~Dubey et al. The Llama 3 Herd of Models. arXiv:2407.21783, 2024.
+\bibitem{hydragen} J.~Juravsky, B.~Brown, R.~Ehrlich, D.~Y.~Fu, C.~R\'e, A.~Mirhoseini. Hydragen: High-Throughput LLM Inference with Shared Prefixes. arXiv:2402.05099, 2024.
+\bibitem{chunkattention} L.~Ye, Z.~Tao, Y.~Huang, Y.~Li. ChunkAttention: Efficient Self-Attention with Prefix-Aware KV Cache and Two-Phase Partition. In \emph{ACL}, 2024.
+\bibitem{batchllm} Z.~Zheng, X.~Ji, T.~Fang, F.~Zhou, C.~Liu, G.~Peng. BatchLLM: Optimizing Large Batched LLM Inference with Global Prefix Sharing and Throughput-oriented Token Batching. In \emph{MLSys}, 2026.
+\bibitem{fasttree} Z.~Pan, Y.~Ding, Y.~Guan, Z.~Wang, Z.~Yu, X.~Tang, Y.~Wang, Y.~Ding. FastTree: Optimizing Attention Kernel and Runtime for Tree-Structured LLM Inference. In \emph{MLSys}, 2025.
+\bibitem{vllmcascade} vLLM project. [V1] Implement Cascade Attention. GitHub pull request 11635, 2025.
+\bibitem{sglangresume} SGLang project. Resume each ranking match where the request's last one ended. GitHub pull request 55871, open, December 2026.
+\bibitem{fi709} FlashInfer project. hotfix: revert torch.library register. GitHub pull request 709, 2024.
+\end{thebibliography}
+
+\appendices
+\input{sections/appendix}
+\end{document}

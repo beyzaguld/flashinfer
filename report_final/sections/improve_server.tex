@@ -1,0 +1,45 @@
+\subsection{Improvement 2c: tree attention in the serving engine}\label{sec:server}
+To measure the end-to-end effect, we integrated prefix-tree attention into SGLang~0.3.4 (\texttt{improve\_tree/}).
+
+\paragraph{One launch for the whole tree.} SGLang's radix cache already records which running requests share which tokens. The fused cascade of Improvement~2a needs separate launches for shared nodes and private suffixes. In the server we fold them into one launch of FlashInfer's \emph{unmodified} FA2-template paged prefill kernel. This kernel executes a list of work items, each a block of query rows and a KV range, and FlashInfer's own merge kernel combines the partial results of every row. We write this list ourselves: a tree node shared by several requests becomes items whose query block covers up to 16 requests (for Llama~3.1~8B), and each private suffix becomes items with a single query row. No KV data is copied and no new kernel is written, and one CUDA graph per batch size serves every tree, because only the contents of the plan arrays change. The plan is rebuilt when the batch changes and at least every 32 steps; in between, only the KV ranges grow. As a server version of the selector, a decode step uses the tree only if this cuts the KV tokens read to at most 40\% of flat decode, the break-even point of a kernel sweep with this launch (Appendix~\ref{app:server}).
+
+\paragraph{Mixed steps.} With SGLang's \texttt{-{}-enable-mixed-chunk}, new prompt tokens are processed in the same step as decoding. Up to 256 new tokens read their cached prefix in the tree launch; larger additions get launches of their own.
+
+\paragraph{Baselines.} Four builds separate engineering fixes from tree attention. \emph{Stock} is SGLang~0.3.4 with FlashInfer~0.2.0.post1, using the FA2 prefill template that avoids the crash of Sec.~\ref{sec:exp2}. \emph{Flat} is our build without the tree: tensor-core decode plus engineering fixes (the idea of Improvement~1a, cheaper scheduling, CUDA graphs up to batch 512, not 160), also timed with CUDA-core decode. \emph{Tree decode} adds the tree launch and a matching prefill path for cached prefixes, and \emph{tree + mixed steps} is the full build. Requests have a shared prefix, a private ShareGPT text (256 tokens on average) and 64--256 output tokens, with the exceptions listed in Appendix~\ref{app:server}; every point is the mean of 3 seeds.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\linewidth]{server_throughput.pdf}
+  \caption{Tree attention in SGLang (Llama~3.1~8B, one H100, mean of 3 seeds, bands: min--max). (a) Load sweep with an 8K shared prefix. (b) Prefix sweep with 128 concurrent requests. (c) Other workloads relative to the flat build: multi-turn agents, parallel generation, a five-level prefix tree, and a long waiting queue (16 prefixes of 8K, tree decode not run).}
+  \label{fig:server}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Output throughput (tokens/s) of stock SGLang and the factor added by each step. $P$ = shared prefix, $c$ = concurrent requests.}
+\label{tab:serverablation}
+\footnotesize
+\begin{tabular}{l rrrr}
+\toprule
+ & $P{=}0$ & $P{=}$8K & $P{=}$8K & $P{=}$32K\\
+ & $c{=}128$ & $c{=}128$ & $c{=}512$ & $c{=}128$\\
+\midrule
+Stock SGLang & 3\,882 & 1\,528 & 1\,957 & 538\\
++ engineering fixes & 1.04$\times$ & 1.09$\times$ & 1.11$\times$ & 1.10$\times$\\
++ tensor cores (= flat) & 1.01$\times$ & 1.47$\times$ & 1.49$\times$ & 1.78$\times$\\
++ tree decode & 0.99$\times$ & 1.39$\times$ & 1.68$\times$ & 2.21$\times$\\
++ mixed steps & 1.13$\times$ & 1.12$\times$ & 1.00$\times$ & 1.09$\times$\\
+\midrule
+Total & 1.18$\times$ & 2.49$\times$ & 2.80$\times$ & 4.74$\times$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Results.} Fig.~\ref{fig:server} and Table~\ref{tab:serverablation} show the throughput. With an 8K shared prefix and 512 concurrent requests, the full build reaches 2.80$\times$ the throughput of stock SGLang and 1.69$\times$ that of the flat build; with a 32K prefix and 128 requests the factors are 4.74$\times$ and 2.41$\times$. The gain of tree decode grows with prefix length and batch size, as the kernel-level map predicts. With at most 512 shared tokens it falls back to flat decode and costs at most 1.4\%; the gain over flat at $P=0$ comes from mixed steps, and SGLang's own mixed mode reaches 1.08$\times$ there (Appendix~\ref{app:server}). With an 8K prefix, most of flat's gain is FlashInfer's own tensor-core decode. At a fixed rate of 20\,req/s (8K prefix), mean time per output token falls from 229\,ms (stock) and 110\,ms (flat) to 47\,ms with tree decode and 32\,ms with mixed steps. Mixed steps have a cost: with 128 requests, median TTFT rises from 50 to 75\,ms, because prompt chunks now share steps with decoding; at 512 requests they add no throughput and double TTFT, so tree decode alone is better.
+
+\paragraph{Ablation of the design.} Two results limit what we claim. First, on the held-out agent traces one launch is 1.36$\times$ (GQA-4) and 1.11$\times$ (MHA) faster than a two-launch cascade that shares the same nodes, but in the server the difference is only 0--5\%; the main benefit there is that one CUDA graph covers any tree. Second, sharing all tree levels is only 0--12\% faster than sharing the best single level per group of requests, so most of the gain comes from reading each shared prefix once per 16 requests rather than from the depth of the tree (Appendix~\ref{app:server}).
+
+\paragraph{Relation to prior work.} Reading a shared prefix once per batch is not new: Hydragen~\cite{hydragen}, ChunkAttention~\cite{chunkattention} and BatchLLM~\cite{batchllm} do so, vLLM supports it for a prefix common to the whole batch~\cite{vllmcascade}, and FastTree~\cite{fasttree} provides a tree-structured attention kernel for SGLang. Our addition is that an arbitrary prefix tree is expressed purely as the plan of one launch of an unmodified FlashInfer kernel, together with the measured break-even rule and the breakdown of Table~\ref{tab:serverablation}.
+
+\subsection{Limitations}
+Improvements~2a and~2b are kernel-level results; like in Exp.~1, they need CUDA graphs to pay off. The selector's remaining errors come from choosing between the cc and tc kernels at large batch (worst trace 0.66$\times$ of flat). Traces come from our own generator, and the break-even point is specific to our lower-bandwidth H100, although the model can be refit from a few hundred measurements. The server integration covers one GPU type and SGLang~0.3.4; we did not compare with FastTree's kernel, and about 10\% of greedy outputs differ from flat decode, as between cc and tc decode (Appendix~\ref{app:server}).

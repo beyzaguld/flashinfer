@@ -1,0 +1,41 @@
+\section{Discussion and conclusion}\label{sec:discussion}
+\begin{table}[t]
+\centering
+\caption{Summary: reproduction, findings from ablations of released software, and our improvements.}
+\label{tab:summary}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.21\linewidth}>{\raggedright\arraybackslash}p{0.73\linewidth}}
+\toprule
+\multicolumn{2}{l}{\textbf{Reproduced}} \\
+\midrule
+Kernels (paper Fig.~8) & FlashInfer beats FA2/FA3 on skewed batches: 1.09\,/\,1.35\,/\,1.36$\times$ for MHA\,/\,GQA-4\,/\,GQA-8 decode and 1.19$\times$ for prefill (paper: 1.38\,/\,1.49\,/\,1.34 and 1.09). Parity on uniform batches (paper: up to 1.19$\times$). \\
+End-to-end (paper Fig.~7) & Lower ITL than Triton in SGLang: 1.38$\times$ and 1.57$\times$ with the rule of Table~\ref{tab:fig7} (paper: 1.61 and 3.25). TTFT gain on ShareGPT not reproduced. \\
+\midrule
+\multicolumn{2}{l}{\textbf{Findings (ablations of existing methods)}} \\
+\midrule
+Host overhead & FlashInfer~0.2 costs $\approx$200\,$\mu$s per eager call in \texttt{run()}; short kernels need CUDA graphs. \\
+Triton artifact & Our ITL gap comes from a CUDA-graph grid sized for the 128K context; without it the backends are close to parity. \\
+Prefill bug & FA3-template paged prefill of 0.2.0.post1 returns wrong results for rows without cached tokens; the FA2 template avoids this and the crashes with the radix cache. \\
+Cascade wrapper & Runs at 0.57$\times$ of flat decode on Hopper; forcing its FA2 template gives 1.06$\times$. \\
+\midrule
+\multicolumn{2}{l}{\textbf{Our improvements}} \\
+\midrule
+1a FastRun & Launch cost 184--232\,$\mu$s $\to$ $\approx$15\,$\mu$s, bit-identical. \\
+1b Dispatch & Held-out, CUDA graphs: 1.4--3.5\% over a static rule, 7--21\% over SGLang~0.3.4's kernel. \\
+2a Fused cascade & 1.07--1.24$\times$ over the FA2-forced wrapper (GQA-4, depth 1--4). \\
+2b Selector & 1.08$\times$ (GQA-4), 1.26$\times$ (MHA) over flat decode on held-out agent traces. \\
+2c Tree attention in SGLang & 8K shared prefix, 128 requests: 2.49$\times$ over stock (tensor-core decode 1.47$\times$), 1.55$\times$ over the flat build (tree decode 1.39$\times$). \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{What we learned.} Table~\ref{tab:summary} summarizes the project. Ratios between kernels transfer only partly to a GPU with half the bandwidth: the advantage on skewed batches does, the gain on uniform batches does not. The most important lesson is that end-to-end speedups mix many effects. The large ITL gap we measure is a CUDA-graph sizing artifact of the baseline, and at batch~32 with 1K contexts only a fifth of an 8B decode step is attention, which limits the gain of any attention kernel.
+
+\paragraph{What we improved.} Both improvements target weaknesses that our measurements exposed. (1) FastRun removes the launch overhead without modifying the library, and the dispatcher picks the kernel per batch; its gains over a good static rule are small, and most of the benefit for SGLang comes from switching Llama~3.1~8B to tensor-core decode. (2) For shared prefixes we fixed the released cascade, measured when sharing pays off, and turned this into a selection rule. Integrated into SGLang as a single kernel launch, tree attention gives large end-to-end gains where attention dominates the step: long shared prefixes and many concurrent requests.
+
+\paragraph{Limitations.} Our GPU differs from the paper's, so absolute numbers are not comparable. We used FlashInfer~0.2.0.post1 (the paper only states v0.2), with a small compatibility patch for SGLang. The paper's Llama~3.1~70B setting was not reproduced; Appendix~\ref{app:server} only times a random-weight model of that shape. Improvements~1b, 2a and~2b are evaluated on kernels and simulated steps; only~2c and the idea of~1a run inside SGLang. Synthetic workloads use assumed distributions.
+
+\paragraph{Future work.} (i) Port the server integration to a current SGLang and FlashInfer version and compare it with FastTree; (ii) report the Triton grid size and the zero-length prefill bug upstream; (iii) run real agent traces and a real 70B model.
+
+\paragraph{Conclusion.} FlashInfer's advantage on skewed batches reproduces on a different H100 variant; its end-to-end advantage in SGLang reproduces in direction, but comes from the baseline's configuration. Our improvements remove the host overhead we found, and show that FlashInfer's kernels, given a plan that follows the prefix tree, make serving with an 8K shared prefix 1.3--1.7$\times$ faster than the same engine without the tree at 64--512 requests.

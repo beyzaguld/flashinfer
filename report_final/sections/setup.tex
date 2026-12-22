@@ -1,0 +1,13 @@
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\linewidth]{exp1_utilization.pdf}
+  \caption{Reproduction of paper Fig.~8: decode bandwidth and causal prefill FLOPs utilization, batch 16, mean over 10 batches (one for constant length). Bold: our speedup of FlashInfer over FlashAttention, averaged over batches; gray: the paper's, from its bar labels. Ours are relative to our GPU's peaks (1.63\,TB/s, 989\,TFLOP/s), the paper's to the H100 SXM.}
+  \label{fig:fig8}
+\end{figure*}
+
+\section{Experimental setup}\label{sec:setup}
+\paragraph{Hardware.} All experiments are conducted on MareNostrum~5. Each node has 4 NVIDIA H100 GPUs of the \textbf{64\,GB HBM2e} variant (132 SMs, 700\,W). Its theoretical memory bandwidth is 1.63\,TB/s (we measured 1.48\,TB/s with a device-to-device copy, and up to 1.57\,TB/s with read-only attention kernels), i.e.\ about \textbf{half} of the 3.35\,TB/s of the H100 SXM~80\,GB used in the paper. The dense fp16 tensor-core peak is the same on paper (989\,TFLOP/s), but our GPUs sustain $\approx$744\,TFLOP/s in a large matrix product (GEMM). This matters for every memory-bound result, so we normalize utilization by \emph{our} GPU's peak and compare \emph{ratios} between kernels with the paper.
+
+\paragraph{Software.} We match the paper's stack: CUDA~12.4, PyTorch~2.4.0, FlashInfer~0.2.0.post1, FlashAttention-2~2.6.3 and FlashAttention-3 built from the exact commit used by the paper (\texttt{c1d146c}, \texttt{hopper/}). The end-to-end setup is described in Sec.~\ref{sec:exp2}.
+
+\paragraph{Timing methodology (kernels).} We report GPU kernel time measured with \texttt{torch.profiler}, summing all kernels of one attention call (e.g.\ split-KV kernel and merge kernel). The L2 cache is flushed (256\,MB write) before every call, and we average over 50 calls (20 in the sweeps). FlashInfer's \texttt{plan()} is excluded from kernel time because in serving it runs once per batch and is shared by all layers; its host cost is analysed separately (Table~\ref{tab:launch}). Decode outputs are checked against an fp32 reference (max.\ error $1.4\cdot10^{-3}$), prefill outputs against FA2.

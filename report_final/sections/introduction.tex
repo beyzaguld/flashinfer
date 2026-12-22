@@ -1,0 +1,14 @@
+\section{Introduction}
+Large language model (LLM) serving is dominated by the attention operator: during decoding every new token reads the whole key--value (KV) cache of its request, and during prefill the cost grows quadratically with the prompt length. A serving engine batches many requests whose sequence lengths differ widely and change at every step, so an attention kernel must stay efficient under this \emph{input dynamism}.
+
+FlashInfer~\cite{flashinfer} (MLSys 2025) addresses this with three ideas: (i) a unified \emph{block-sparse} KV-cache format that also expresses paged and shared-prefix (composable) layouts, (ii) attention kernels generated from a customizable template and JIT-compiled, and (iii) a \emph{load-balanced dynamic scheduler} that splits long requests into chunks at plan time so that all streaming multiprocessors (SMs) receive similar work. The paper reports higher bandwidth and FLOPs utilization than FlashAttention~\cite{fa2,fa3} for uniform and skewed batches (Fig.~8 of the paper) and 29--69\% lower inter-token latency in SGLang~\cite{sglang} compared with its Triton backend (Fig.~7).
+
+\paragraph{Goals of this project.} We:
+\begin{enumerate}
+  \item \textbf{reproduce} the kernel-level results under input dynamism (paper Sec.~4.2, Fig.~8) on a different H100 variant, with additional sweeps and a host-overhead analysis (Sec.~\ref{sec:exp1});
+  \item \textbf{reproduce} the end-to-end serving results with Llama~3.1~8B in SGLang (paper Sec.~4.1, Fig.~7) (Sec.~\ref{sec:exp2});
+  \item \textbf{improve} FlashInfer's launch path, and add a workload-aware dispatcher that chooses, per batch, between attention kernels and configurations, motivated by the regions where we found FlashInfer to lose (Sec.~\ref{sec:adaptive});
+  \item \textbf{improve} composable (cascade) attention for agent-style workloads with tree-shaped shared prefixes: we diagnose a slowdown of the released implementation, build a faster one, derive a rule for when sharing pays off, and integrate tree attention into SGLang (Sec.~\ref{sec:agent}).
+\end{enumerate}
+
+Ablations of existing methods are kept apart from our own improvements: Secs.~\ref{sec:exp1}, \ref{sec:exp2} and~\ref{sec:cascadeablation} only analyse released software; the rest of Secs.~\ref{sec:adaptive} and~\ref{sec:agent} is what we built.
