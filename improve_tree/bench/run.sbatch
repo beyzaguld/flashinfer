@@ -11,7 +11,7 @@ source /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/env_sglang.sh
 set -eo pipefail
 
 mode=${1:?stock, flat, flat-mixed, tree-decode or tree}
-sweep=${2:?concurrency, prefix, apps, rate, parallel, agents or queue}
+sweep=${2:?concurrency, prefix, apps, rate, parallel, agents, queue or levels}
 shift 2
 seeds=${*:-1 2 3}
 
@@ -94,6 +94,12 @@ for seed in $seeds; do
       for c in 128 256 1024; do
         load requests "${short[@]}" --prefix 8192 --apps 16 --concurrency $c \
           --num $((c > 768 ? 2 * c : 1536))
+      done ;;
+    levels)
+      for l in "8192:1 2048:32" "2048:1 4096:4 4096:4" "4096:1 2048:2 2048:2 2048:2 2048:2"; do
+        for c in 128 256; do
+          load requests "${short[@]}" --levels $l --concurrency $c --num $((4 * c))
+        done
       done ;;
     *) echo "unknown sweep $sweep" >&2; exit 2 ;;
   esac

@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import json
+import math
 import os
 import time
 
@@ -34,9 +35,15 @@ def token_stream(args):
 
 
 def split_prefixes(ids, args):
-    return [
-        ids[g * args.prefix : (g + 1) * args.prefix].tolist() for g in range(args.apps)
-    ]
+    prefixes, start = [[]], 0
+    for level in args.levels:
+        length, children = map(int, level.split(":"))
+        parents, prefixes = prefixes, []
+        for parent in parents:
+            for _ in range(children):
+                prefixes.append(parent + ids[start : start + length].tolist())
+                start += length
+    return prefixes, start
 
 
 def draw_requests(args):
@@ -47,8 +54,7 @@ def draw_requests(args):
     outputs = rng.integers(args.out_min, args.out_max + 1, args.num)
     apps = rng.integers(0, args.apps, args.num)
     ids = token_stream(args)
-    prefixes = split_prefixes(ids, args)
-    start = args.apps * args.prefix
+    prefixes, start = split_prefixes(ids, args)
     total = int(unique.sum())
     offset = start + int(rng.integers(0, max(1, len(ids) - start - total - 1)))
     requests = []
@@ -62,7 +68,7 @@ def draw_requests(args):
 def draw_sessions(args):
     rng = np.random.default_rng(args.seed)
     ids = token_stream(args)
-    start = args.apps * args.prefix
+    prefixes, start = split_prefixes(ids, args)
     cursor = start + int(rng.integers(0, 500_000))
 
     def text(length):
@@ -95,7 +101,7 @@ def draw_sessions(args):
                 ]
             )
         sessions.append((app, text(length(args.task)), turns))
-    return split_prefixes(ids, args), sessions
+    return prefixes, sessions
 
 
 class Client:
@@ -254,6 +260,7 @@ def parse_args():
     common.add_argument("--token-cache", default="sharegpt_tokens.npy")
     common.add_argument("--apps", type=int, default=1)
     common.add_argument("--prefix", type=int, default=8192)
+    common.add_argument("--levels", nargs="+", metavar="TOKENS:CHILDREN")
     common.add_argument("--seed", type=int, default=1)
     common.add_argument("--name", default="")
     common.add_argument("--output", default="")
@@ -282,7 +289,14 @@ def parse_args():
     agents.add_argument("--branch", type=int, default=4)
     agents.add_argument("--out-min", type=int, default=48)
     agents.add_argument("--out-max", type=int, default=160)
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.levels:
+        levels = [tuple(map(int, level.split(":"))) for level in args.levels]
+        args.prefix = sum(length for length, _ in levels)
+        args.apps = math.prod(children for _, children in levels)
+    else:
+        args.levels = [f"{args.prefix}:{args.apps}"]
+    return args
 
 
 if __name__ == "__main__":
