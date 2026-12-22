@@ -275,7 +275,25 @@
  }
  
  
-@@ -279,8 +281,12 @@
+@@ -207,6 +209,7 @@
+         self.prefix_indices = []
+         self.extend_input_len = 0
+         self.last_node = None
++        self.queue_match = None
+         self.is_inflight_req = 0
+ 
+         # Logprobs (arguments)
+@@ -246,6 +249,9 @@
+             self.prefix_indices, self.last_node = tree_cache.match_prefix(
+                 rid=self.rid, key=self.adjust_max_prefix_ids()
+             )
++        elif self.queue_match is not None:
++            self.last_node, self.queue_match = self.queue_match[0], None
++            self.prefix_indices = self.last_node.path_value()
+         self.extend_input_len = len(self.fill_ids) - len(self.prefix_indices)
+ 
+     def adjust_max_prefix_ids(self):
+@@ -279,8 +285,12 @@
                  self.read_offset - INIT_INCREMENTAL_DETOKENIZATION_OFFSET, 0
              )
  
@@ -290,17 +308,17 @@
  
      def get_next_inc_detokenization(self):
          if self.tokenizer is None:
-@@ -440,6 +446,9 @@
+@@ -439,6 +449,9 @@
+ 
      # Has regex
      has_regex: bool = False
- 
++
 +    tree_key: Optional[Tuple[List[Req], List[int]]] = None
 +    tree_plan: Optional[TreePlan] = None
-+
+ 
      @classmethod
      def init_new(cls, reqs, req_to_token_pool, token_to_kv_pool, tree_cache):
-         return_logprob = any(req.return_logprob for req in reqs)
-@@ -563,7 +572,8 @@
+@@ -563,7 +576,8 @@
          running_bs = running_batch.batch_size()
  
          for req in running_batch.reqs:
@@ -310,7 +328,7 @@
              req.extend_input_len = 1
  
          input_ids = torch.cat([self.input_ids, running_batch.input_ids])
-@@ -705,7 +715,7 @@
+@@ -705,7 +719,7 @@
  
                      # Current ids, for cache and revert
                      cur_all_ids = tuple(req.origin_input_ids + req.output_ids)[:-1]
@@ -319,11 +337,10 @@
  
                      req.output_ids.extend(suffix_ids)
                      decode_res, new_text = req.get_next_inc_detokenization()
-@@ -830,6 +840,19 @@
-         self.return_logprob = self.return_logprob or other.return_logprob
+@@ -831,6 +845,19 @@
          self.has_stream = self.has_stream or other.has_stream
          self.has_regex = self.has_regex or other.has_regex
-+
+ 
 +    def get_tree_info(self):
 +        slots = [r.req_pool_idx for r in self.reqs]
 +        if not self.forward_mode.is_decode():
@@ -336,10 +353,11 @@
 +            self.tree_plan = TreePlan(self.reqs)
 +        lens = [len(r.origin_input_ids) + len(r.output_ids) for r in self.reqs]
 +        return DecodeInfo(self.tree_plan, lens, slots)
- 
++
      def get_model_worker_batch(self):
          if self.forward_mode.is_decode():
-@@ -869,6 +892,11 @@
+             extend_seq_lens = extend_prefix_lens = extend_logprob_start_lens = (
+@@ -869,6 +896,11 @@
              image_inputs=image_inputs,
              lora_paths=lora_paths,
              sampling_info=self.sampling_info,
@@ -351,7 +369,7 @@
          )
  
      def copy(self):
-@@ -920,6 +948,8 @@
+@@ -920,6 +952,8 @@
      # Sampling info
      sampling_info: SamplingBatchInfo
  
@@ -360,6 +378,39 @@
      def copy(self):
          return ModelWorkerBatch(
              bid=self.bid,
+--- a/sglang/srt/managers/schedule_policy.py
++++ b/sglang/srt/managers/schedule_policy.py
+@@ -47,16 +47,16 @@
+         prefix_computed = False
+         if self.policy == "lpm" or self.policy == "dfs-weight":
+             for r in waiting_queue:
+-                # NOTE: the prefix_indices must always be aligned with last_node
+-                r.prefix_indices, r.last_node = self.tree_cache.match_prefix(
+-                    rid=r.rid, key=r.adjust_max_prefix_ids()
+-                )
++                if r.queue_match is None:
++                    limit = len(r.adjust_max_prefix_ids())
++                    r.queue_match = self.tree_cache.root_node, 0, limit
++                r.queue_match = self.tree_cache.resume_match(r.fill_ids, *r.queue_match)
+ 
+             prefix_computed = True
+ 
+         if self.policy == "lpm":
+             # Longest Prefix Match
+-            waiting_queue.sort(key=lambda x: -len(x.prefix_indices))
++            waiting_queue.sort(key=lambda x: -x.queue_match[1])
+         elif self.policy == "fcfs":
+             # first come first serve
+             pass
+@@ -68,7 +68,7 @@
+         elif self.policy == "dfs-weight":
+             last_node_to_reqs = defaultdict(list)
+             for req in waiting_queue:
+-                last_node_to_reqs[req.last_node].append(req)
++                last_node_to_reqs[req.queue_match[0]].append(req)
+ 
+             node_to_weight = defaultdict(int)
+             for node in last_node_to_reqs:
 --- a/sglang/srt/managers/scheduler.py
 +++ b/sglang/srt/managers/scheduler.py
 @@ -666,6 +666,16 @@
@@ -392,9 +443,43 @@
          self.free_slots = list(range(size))
 --- a/sglang/srt/mem_cache/radix_cache.py
 +++ b/sglang/srt/mem_cache/radix_cache.py
-@@ -47,12 +47,19 @@
+@@ -20,7 +20,7 @@
+ """
+ 
+ import heapq
+-import time
++import itertools
+ from collections import defaultdict
+ from typing import TYPE_CHECKING, Callable, List, Optional
+ 
+@@ -33,6 +33,9 @@
+     from sglang.srt.managers.schedule_batch import Req
  
  
++_clock = itertools.count()
++
++
+ class TreeNode:
+     def __init__(self):
+         self.children = defaultdict(TreeNode)
+@@ -40,19 +43,33 @@
+         self.key = None
+         self.value = None
+         self.lock_ref = 0
+-        self.last_access_time = time.time()
++        self.last_access_time = next(_clock)
+ 
+     def __lt__(self, other: "TreeNode"):
+         return self.last_access_time < other.last_access_time
+ 
++    def path_value(self):
++        value, node = [], self
++        while node.parent is not None:
++            value.append(node.value)
++            node = node.parent
++        return torch.concat(value[::-1]) if value else torch.empty(0, dtype=torch.int32)
+ 
++
  def _key_match(key0: List, key1: List):
 -    i = 0
 -    for k0, k1 in zip(key0, key1):
@@ -418,6 +503,50 @@
  
  
  class RadixCache(BasePrefixCache):
+@@ -89,6 +106,25 @@
+             value = torch.tensor([], dtype=torch.int32)
+         return value, last_node[0]
+ 
++    def resume_match(self, key: List, node: TreeNode, length: int, limit: int):
++        while (
++            node.parent is not None
++            and node.parent.children.get(node.key[0]) is not node
++        ):
++            length -= len(node.key)
++            node = node.parent
++
++        if length < limit and key[length] in node.children:
++            value, last_node = [], [node]
++            self._match_prefix_helper(node, key[length:limit], value, last_node)
++            node, length = last_node[0], length + sum(map(len, value))
++
++        now, visited = next(_clock), node
++        while visited is not None:
++            visited.last_access_time = now
++            visited = visited.parent
++        return node, length, limit
++
+     def insert(self, key: List, value=None):
+         if self.disable:
+             return 0
+@@ -218,7 +254,7 @@
+     def _match_prefix_helper(
+         self, node: TreeNode, key: List, value, last_node: TreeNode
+     ):
+-        node.last_access_time = time.time()
++        node.last_access_time = next(_clock)
+         if len(key) == 0:
+             return
+ 
+@@ -249,7 +285,7 @@
+         return new_node
+ 
+     def _insert_helper(self, node: TreeNode, key: List, value):
+-        node.last_access_time = time.time()
++        node.last_access_time = next(_clock)
+         if len(key) == 0:
+             return 0
+ 
 --- a/sglang/srt/model_executor/cuda_graph_runner.py
 +++ b/sglang/srt/model_executor/cuda_graph_runner.py
 @@ -21,6 +21,7 @@

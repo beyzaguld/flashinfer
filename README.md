@@ -88,7 +88,7 @@ ShareGPT and a Variable (512-2048 token prompts) workload. Code in `exp2/`, resu
 | `exp2/` | Experiment 2: SGLang environment, serving benchmark, analysis |
 | `improve_adaptive/` | Improvement 1: FastRun and adaptive dispatcher |
 | `agent_workload/` | Improvement 2: agent workloads and fused cascade |
-| `improve_tree/` | Improvement 3: one-launch tree attention for shared prefixes in SGLang |
+| `improve_tree/` | Improvement 3: one-launch tree attention and incremental queue matching for shared prefixes in SGLang |
 | `results/` | all results, figures and per-part summaries |
 | `report/` | LaTeX report (`main.tex`, `sections/`, `figures/`) and compiled `main.pdf` |
 

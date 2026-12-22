@@ -11,7 +11,7 @@ source /gpfs/projects/etur76/flashinfer-repro/exp2/scripts/env_sglang.sh
 set -eo pipefail
 
 mode=${1:?stock, flat, flat-mixed, tree-decode or tree}
-sweep=${2:?concurrency, prefix, apps, rate, parallel or agents}
+sweep=${2:?concurrency, prefix, apps, rate, parallel, agents or queue}
 shift 2
 seeds=${*:-1 2 3}
 
@@ -35,6 +35,7 @@ case $mode in
   tree) flags+=(--enable-mixed-chunk --enable-tree-attention) ;;
   *) echo "unknown mode $mode" >&2; exit 2 ;;
 esac
+[ "$sweep" = queue ] && flags+=(--max-running-requests 128)
 
 port=$(python -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 log=$ROOT/logs/tree_${mode}_${sweep}_$(date +%m%d_%H%M%S)_$port.log
@@ -86,6 +87,14 @@ for seed in $seeds; do
       load agents --prefix 4096 --seed "$seed"
       load agents --prefix 8192 --apps 4 --seed "$seed"
       load agents --prefix 16384 --seed "$seed" ;;
+    queue)
+      for w in "2048 64" "8192 16" "8192 64" "2048 256"; do
+        load requests "${short[@]}" --prefix ${w% *} --apps ${w#* } --concurrency 512 --num 1536
+      done
+      for c in 128 256 1024; do
+        load requests "${short[@]}" --prefix 8192 --apps 16 --concurrency $c \
+          --num $((c > 768 ? 2 * c : 1536))
+      done ;;
     *) echo "unknown sweep $sweep" >&2; exit 2 ;;
   esac
 done
