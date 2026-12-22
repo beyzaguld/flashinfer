@@ -3,7 +3,7 @@
 Cluster location (shared group space): `/gpfs/projects/etur76/flashinfer-repro`
 This repository holds the code, results and report of the project.
 
-## Environment (done)
+## Environment
 
 | Component | Version | Notes |
 |---|---|---|

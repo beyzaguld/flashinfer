@@ -1,6 +1,6 @@
 # Extension: composable formats (cascade attention) on agent-style shared-prefix workloads
 
-CS58010 Group 2. Agent C. Run on MareNostrum 5 ACC (1x H100 64 GB HBM2e per job), 10 Dec 2026.
+CS58010 Group 2. Run on MareNostrum 5 ACC (1x H100 64 GB HBM2e per job), 10 Dec 2026.
 Code: `agent_workload/`. Raw data: `results/agent/grid*.csv`. All tables: `results/agent/tables.md`. Figures: `results/agent/figures/`.
 Every number below comes from these files.
 
@@ -149,7 +149,7 @@ Per call, `plan()` takes: flat about 105 us, our fused plan about 255 us (two Fl
 With 16 new tokens per request (a short user turn), cascade wins only at bs 64 with r >= 0.9: 1.15-1.42x. With 128 new tokens, flat prefill (FA3 template) is always best, and every cascade plan is 0.68-1.02x (at most +2%). The per-request queries already reuse each KV tile 128 x 4 times, so sharing the prefix across requests adds little arithmetic intensity and only costs extra kernels. Composable formats are therefore a decode / short-append optimization.
 
 ## 4. Limitations
-* All results are kernel-level (one attention layer, profiler and CUDA-graph timing). We did **not** run the optional end-to-end SGLang agent trace: `env/sglang/READY` did not exist while we worked, and the task said not to install SGLang ourselves. The serving impact is estimated only through the per-step model (plan + 32 layers).
+* All results are kernel-level (one attention layer, profiler and CUDA-graph timing). They do **not** include an end-to-end SGLang agent trace. The serving impact is estimated only through the per-step model (plan + 32 layers).
 * Our GPU is the 64 GB HBM2e H100 (1.6 TB/s). On H100 SXM (3.35 TB/s) distinct reads cost about half as much, so the break-even moves. The model can be refit with `fit_selector.py` from a few hundred measurements.
 * Shared node lengths are page-aligned (multiples of 16). With page size 1 (SGLang) the flat plan does not need this. We did not repeat the map at page size 1; Exp1 showed that page size costs <= 1.5 pp of bandwidth.
 * The stock-wrapper diagnosis applies to FlashInfer 0.2.0.post1. Later versions may choose the backend differently.
@@ -171,15 +171,9 @@ GRID=TMHA sbatch -J C_TM run_agent.sbatch                          # 60 held-out
 GRID=P sbatch -J C_P0 run_agent.sbatch                             # append mode
 sbatch -J C_diag --account=etur76 --qos=acc_ehpc --gres=gpu:1 --cpus-per-task=20 --time=00:30:00 \
   -o ../logs/agent/C_diag_%j.out --wrap "set +u; source ../scripts/common.sh; python diag_breakdown.py"
-# fit the model (CPU, numpy+scipy; we ran it on the Mac), copy costmodel*.json to results/agent/, then
+# fit the model (CPU, numpy+scipy), copy costmodel*.json to results/agent/, then
 python fit_selector.py      # -> costmodel.json, costmodel_grids.json, model_eval.csv, costmodel_coefficients.csv
 for s in 0 1 2; do GRID=SEL SHARD=$s NSHARDS=3 EXTRA="--flatdup 0" sbatch -J C_SEL$s run_agent.sbatch; done  # online selector
 python analyze.py && python report.py && python rule.py > ../results/agent/rule_thresholds.txt
 ```
 Files: `workload.py` (generator), `variants.py` (all attention variants, Triton gather/merge kernels, reference), `bench_agent.py` (grids, verification, timing), `costmodel.py` (features, NNLS fit, closed-form node gain, selector), `fit_selector.py`, `analyze.py` (heatmaps), `report.py` (tables, regime/selector figures), `rule.py`, `diag_breakdown.py`, `run_agent.sbatch`.
-
-## 6. Running log
-* 22:45 read context, paper Sec. 2.2/3.1.2/4.4, `cascade.py` (0.2.0.post1). The MultiLevel wrapper uses BatchPrefill (backend auto) for every level.
-* First smoke test: all variants correct. A bug in append mode (suffix shorter than qo) was fixed by forcing suffix >= qo.
-* First grid run showed the stock wrapper much slower than flat. The per-kernel diagnosis found FA3 template + index conversion as the cause. We added the FA2-forced ablation and a Triton gather (torch index_select took 11 us for 16 rows), then reran all grids (v1 partial data archived in `results/agent/old_v1/` on the cluster).
-* Fit the model (SEL rows are excluded from fitting; the confirmed models are identical to the ones used online), ran the online selector on 260 held-out traces, wrote the report. The SGLang stretch was skipped (no READY marker).

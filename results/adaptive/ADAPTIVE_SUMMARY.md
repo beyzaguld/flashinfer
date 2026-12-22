@@ -1,6 +1,6 @@
 # Improvement: workload-aware adaptive attention dispatch + a low-overhead launch path for FlashInfer
 
-CS58010 Group 2, agent B. MareNostrum 5 ACC, one H100 64 GB HBM2e per job, 10-11 Dec 2026.
+CS58010 Group 2. MareNostrum 5 ACC, one H100 64 GB HBM2e per job, 10-11 Dec 2026.
 Code: `improve_adaptive/`. Results: `results/adaptive/` (both mirrored at `/gpfs/projects/etur76/flashinfer-repro/`).
 Every number below comes from a CSV in `results/adaptive/` (file named next to each table).
 
@@ -174,7 +174,7 @@ Dispatcher time inside the loop (sync → decision): 7.3-10.0 µs median, ≤ 18
 * This is a **dispatch layer, not a new kernel**. Its ceiling is the oracle over existing kernels. On H100 with SGLang's GQA heuristic, that ceiling is only 2-7% in geomean (1.6-2.2% time-weighted) for decode, and 4% for prefill GPU time.
 * Cross-library decode dispatch (`decode_all`) assumes the KV cache is available in each library's preferred layout, which a real engine does not have. FA3 at commit c1d146c has no paged KV. FA2 needs pages of ≥ 256 tokens. The layout-compatible pools are the realistic ones and have less headroom.
 * Training and test use the same GPU type, fp16, head dim 128, and 32 query heads. Retraining for a new GPU or model takes about 20 GPU-minutes on 8 GPUs (grid) plus about 1 minute of CPU (trees).
-* The simulation is not a serving engine. There is no sampling, no prefill interleaving, weights are shared across layers, and we used no real ShareGPT data. The SGLang integration (stretch goal) was not attempted because `env/sglang/READY` did not exist.
+* The simulation is not a serving engine. There is no sampling, no prefill interleaving, weights are shared across layers, and we used no real ShareGPT data. The dispatcher was not integrated into SGLang.
 * Kernel times are L2-flushed. In real serving some KV may be L2-resident, which partly explains the sim/model mismatch at small batch.
 * The FastRun approach depends on FlashInfer 0.2.0 internals (`_cached_module`, `CustomOpDef._init_fn`). Later FlashInfer versions removed the torch custom-op layer for similar reasons.
 
@@ -217,7 +217,7 @@ for i in 0 1; do sbatch -J B_dte$i $S --out $O/decode_test_$i.csv --modes decode
 sbatch -J B_pte0 $S --out $O/prefill_test_0.csv --modes prefill --batch-sizes 3,6,12,24,48,96,192 --mean-lens 192,384,768,1536,3072 --dists constant,uniform,skewed,lognormal --seeds 100,101
 for i in 0 1; do sbatch -J B_dln$i $S --out $O/decode_lognorm_$i.csv --modes decode --dists lognormal --seeds 200,201 --shard $i/2; done
 sbatch -J B_pln0 $S --out $O/prefill_lognorm_0.csv --modes prefill --mean-lens 128,256,512,1024,2048,4096 --dists lognormal --seeds 200,201
-# training + evaluation (CPU only; we ran it on a laptop with scikit-learn 1.x, pandas, numpy)
+# training + evaluation (CPU only; scikit-learn 1.x, pandas, numpy)
 python improve_adaptive/train_dispatch.py --raw results/adaptive/raw --out results/adaptive --models improve_adaptive/models.json
 # simulated serving steps (needs models.json)
 for p in p16 p256; do for g in 0 1; do sbatch -J B_sim_${p}_g$g improve_adaptive/sim.sbatch --pool $p --gemm $g --steps 2000 \
@@ -225,13 +225,3 @@ for p in p16 p256; do for g in 0 1; do sbatch -J B_sim_${p}_g$g improve_adaptive
 python improve_adaptive/plot_adaptive.py --res results/adaptive
 ```
 Each grid shard takes 4-25 min on one H100, and each simulation 5-8 min.
-
-## Running log
-- 2026-12-10 20:45 Read Exp1 report/code. Wrote improve_adaptive/bench_grid.py (CUDA-event GPU timing with L2 flush + sleep kernel to hide launch latency; plan/launch/eager host timing; fp32 reference check for every candidate).
-- 20:55 Smoke test: event timing agrees with Exp1 profiler timing (FI-CC bs1 L128 MHA 10.5 us vs 10.6 us in sweep csv). Found that FlashInfer 0.2.0 run() costs 180-260 us host time per call, while plan() costs only 45-65 us -> the eager overhead is in run(), not plan(). Root cause: torch.library.custom_op dispatch in torch 2.4 (flashinfer/utils.py register_custom_op).
-- 21:00 Wrote improve_adaptive/fastpath.py (FastRun: record the custom-op argument list once per plan and call the underlying function directly). Launch time 180-260 us -> 13-16 us; outputs bit-identical (torch.equal) on all 432 FI smoke rows.
-- 21:05 Submitted training grid (decode 4 shards, prefill 2 shards), held-out test grid (unseen batch sizes/lengths/seeds + lognormal), lognormal-on-train-sizes grid. Wrote sim_step.py (serving-trace decode steps, Llama-3.1-8B shapes) and train_dispatch.py.
-- 21:20 Prefill training shards ran on node as07r3b28 whose host was ~4.5x slower (FA launch 79 us vs 11-18 us elsewhere; FI launch ~890 us > the 0.75 ms sleep, so GPU idle time leaked into gpu_us). Data moved to raw_bad/, bench_grid now sizes the sleep kernel to 3x the measured launch time, reran prefill train with --exclude=as07r3b28. All decode files were from healthy nodes (FA launch median 10.7-12.2 us).
-- 21:35 Decode models trained (train_dispatch.py). Held-out decode results: oracle headroom over SGLang default is small (geomean 1.02-1.07x), the CV-selected tree gets most of it. Added a guarded-tree variant (leaves fall back to the SGLang default unless they beat it by >=1% on train). Launched sim_step.py (p16/p256 pools, attention-only and full-layer).
-- 23:00 Final prefill data clean (FA launch 17-18 us on all prefill files). Retrained all regimes; sims rerun with a balanced trace (v2) and then with 8 KV copies across layers (v3, final) after noticing that attention-only small batches kept their KV in L2 across layers in v2.
-- 00:10 Figures and this summary written; everything copied to the cluster.

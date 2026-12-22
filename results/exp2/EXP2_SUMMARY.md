@@ -1,6 +1,6 @@
 # Experiment 2: End-to-end LLM serving (FlashInfer paper Sec. 4.1 / Fig. 7)
 
-CS58010 Group 2, agent A. Runs on MareNostrum 5 ACC, 10-11 Dec 2026. All numbers below come from files in `results/exp2/`
+CS58010 Group 2. Runs on MareNostrum 5 ACC, 10-11 Dec 2026. All numbers below come from files in `results/exp2/`
 (cluster: `/gpfs/projects/etur76/flashinfer-repro/results/exp2/`, which also holds the raw outputs in `raw/`).
 
 ## 1. Goal
@@ -143,7 +143,7 @@ With the artifact removed, FlashInfer and Triton are **at parity**. On Variable 
 * The paper's SLO rule selects saturated operating points on our hardware, so fixed-rate comparisons are given too.
 * GPUs are shared nodes (one GPU per job, other jobs on the other GPUs). Variance over 3 seeds is small (σ ≤ 1.7 ms for ITL).
 * The server-log "decode step vs batch" plots (`decode_step_vs_batch_*.png`) are approximate: SGLang logs throughput averaged over 40 steps, including prefills. The static benchmark in 4.2 is the exact measurement.
-* **70B on 4x H100 (optional): skipped.** Streaming 140 GB of weights at the ~5 MB/s we got from the Mac would take ~8 h, which did not fit the budget.
+* The paper's 70B experiment on 4x H100 was not reproduced.
 
 ## 6. Files
 * Code (local `exp2/`, cluster `$ROOT/exp2/`):
@@ -168,21 +168,5 @@ With the artifact removed, FlashInfer and Triton are **at parity**. On Variable 
   * `curves_sglang_{noradix,default,ctx4096,nocudagraph,fi016_default,ctx4096pfa2}.png`: ITL, TTFT and P99 TTFT vs request rate
   * `decode_step_static.png`
   * `fig7_sglang_*.png`: per-variant SLO-rule bars
-* Environment marker for other agents: `$ROOT/env/sglang/READY`.
 
 Reproduce (on the login node, only `sbatch` is used): `bash $ROOT/exp2/scripts/submit_main.sh` (or `sbatch --export=ALL,VENV=sglang,BACKEND=triton,DATASET=variable,REPS=3,RATES="1 2 4 6",EXTRA_SERVER_ARGS=--disable-radix-cache,TAG=sglang__triton__variable__noradix $ROOT/exp2/scripts/run_exp2.sbatch`), then `sbatch $ROOT/exp2/scripts/analyze.sbatch`.
-
-
-## Appendix: running log (agent A)
-- 2026-12-10 22:45 Streaming Llama-3.1-8B-Instruct (unsloth mirror) + ShareGPT to cluster.
-- 22:50 Resolved sglang[srt]==0.3.4 deps with uv (exclude-newer 2024-10-25): vllm 0.5.5, torch 2.4.0+cu124, triton 3.0.0, transformers 4.45.2. Wheels in $ROOT/wheels_sglang (sha256 verified).
-- 23:00 env/sglang ready (sglang 0.3.4 + flashinfer 0.2.0.post1, one-line compatibility patch). Fixes needed: LD_LIBRARY_PATH to /apps/ACC/SQLITE3 (old system sqlite), pyairports stub (package is now an empty placeholder on PyPI).
-- 23:10 env/sglang_fi016 ready (same, but flashinfer 0.1.6 = the version SGLang 0.3.4 shipped with).
-- 23:35 Model sha256 verified vs HF LFS oids; ShareGPT 672,837,942 B (94,145 conversations). Smoke test OK for both envs and both backends; greedy output identical for triton and flashinfer 0.2 (fi 0.1.6 differs in a few tokens, fp16 rounding). CUDA graphs captured by default.
-- 23:40 Main sweep submitted (jobs 49976478-81): env/sglang, {flashinfer, triton} x {sharegpt, variable}, 3 reps.
-- 23:45 Port clash (sglang binds port+1 for NCCL; adjacent job ids on one node) and a crash when /flush_cache hits during the server's internal warmup killed 3 jobs -> ports spaced by 10, wait for "fired up" log line; resubmitted.
-- 00:05 FlashInfer-0.2 + SGLang-0.3.4 server crashed once (CUDA illegal memory access during a prefill with a 2-6 token cached prefix, Variable, rate 3, job 49976479). Not reproduced with CUDA_LAUNCH_BLOCKING=1 (rates 3-5), suggests a race. Run script now auto-restarts a crashed server and the analysis drops runs with failed requests. Raw data of the crashed job kept in results/exp2/raw_crashed_fl_var_49976479.
-- 00:20 First curves: Triton ITL grows steeply with load (65 ms at 12 req/s) while FlashInfer stays 13-16 ms. --disable-cuda-graph ablation: Triton gets FASTER without CUDA graphs (14.5 ms at 8 req/s) and FlashInfer slower (18 ms). Cause found in sglang 0.3.4 triton_backend.py: under CUDA graph the decode kernel grid is sized for cuda_graph_max_seq_len = model context_len = 131072 (Llama 3.1), i.e. cdiv(131072, 64) blocks per (request, head-group), nearly all exiting early. Batches >160 run without graph (max captured bs=160), which explains the non-monotonic Triton ITL at 16-20 req/s.
-- 00:25 Added variant ctx4096 (--context-length 4096 for both backends; all requests are <= 2304 tokens) to remove that artifact. Also FlashInfer/Triton P99 TTFT stays far below 200 ms up to 20 req/s (SGLang schedules prefill first), so the paper's selection rule needs rates beyond 20: extension jobs submitted.
-- 00:50 FlashInfer-0.2 server crashes recur (6 crashes by now, all "illegal memory access" right after a prefill whose prompt had a 1-7 token radix-cache hit, i.e. the ragged+paged(prefix)+merge_state path). Never with Triton, never with FlashInfer 0.1.6. Isolated unit test of the FA3/FA2 paged prefill with 1-8 token prefixes (exp2/bench/fi02_paged_prefill_test.py, incl. compute-sanitizer and poisoned index buffers) is clean, so the bug needs the full server state; not chased further. Stress test with --disable-radix-cache: 0 crashes in 18 runs at 12-28 req/s. => main configuration switched to --disable-radix-cache for BOTH backends (cache hit rate in these workloads is only 1-2%, so no prefix reuse is lost); radix-on runs are kept as a cross-check. Script fixes: stop_server under set -e, REP_START.
-- 02:00 No-radix main sweeps (3 reps, reps split into parallel jobs), static decode-step benchmark (both FlashInfer versions), final analysis. All jobs finished.

@@ -1,4 +1,0 @@
-{"decode_p16_eager": {"type": "static", "kernel": "FI-CC", "desc": "placeholder"},
- "decode_p16_graph": {"type": "static", "kernel": "FI-CC-G", "desc": "placeholder"},
- "decode_p256_eager": {"type": "static", "kernel": "FA2-paged256", "desc": "placeholder"},
- "decode_p256_graph": {"type": "static", "kernel": "FA2-paged256", "desc": "placeholder"}}

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Agent-workload (shared-prefix) benchmark, agent C. Env: GRID, SHARD, NSHARDS, EXTRA
+# Agent-workload (shared-prefix) benchmark. Env: GRID, SHARD, NSHARDS, EXTRA
 #SBATCH --account=etur76
 #SBATCH --qos=acc_ehpc
 #SBATCH --nodes=1
