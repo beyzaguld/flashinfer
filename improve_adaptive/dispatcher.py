@@ -8,7 +8,7 @@ exported to flat arrays, or a rule set). The output is the name of the attention
 configuration to use for all layers of this step.
 
 Pure Python + numpy, no torch: the decision costs a few microseconds (measured in
-bench_dispatch_overhead / sim_step).
+sim_step).
 """
 import json
 import math
@@ -61,7 +61,7 @@ class TreeModel:
         while left[n] != -1:
             n = left[n] if x[feat[n]] <= thr[n] else right[n]
         c = self.leaf[n]
-        if c < 0:  # guarded leaf: fall back to the engine's default heuristic
+        if c < 0:  # guarded leaf: fall back to the static baseline
             dft = self.default
             if "fixed" in dft:
                 return dft["fixed"]

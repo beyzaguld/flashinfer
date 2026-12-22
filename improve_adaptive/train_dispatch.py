@@ -13,9 +13,12 @@ KV layout, except decode_all, which (like Exp1 / the paper) gives every library 
   decode_all        FI-CC, FI-TC, FA2, FA2-paged256, FA3     GPU time (upper bound, layouts differ)
   prefill_gpu       FI-R-FA2, FI-R-FA3, FA2, FA3             GPU time (same ragged q/k/v tensors)
   prefill_eager     same, cost = eager per-call time + plan/32 (FlashInfer: stock run() path)
-Policies: SGLang default, every static kernel, best static (picked on train), hand-written rules,
+Policies: static baseline, every static kernel, best static (picked on train), hand-written rules,
 cost-sensitive decision tree (depth picked by grouped CV on train), per-kernel log-linear cost
 model, per-kernel gradient-boosted regressor (not deployable at us cost; reference), oracle.
+Static baseline (named "SGLang default" in the CSV files): decode = static GQA rule, tensor cores
+iff GQA group >= 4; prefill = FlashInfer ragged kernel with the FA3 template. SGLang 0.3.4 itself
+decodes groups 1, 2, 4 and 8 on CUDA cores, which is the "always FI-CC*" policy.
 """
 import argparse
 import glob
@@ -52,9 +55,9 @@ REGIMES = {
 
 
 def sglang_default(regime, group):
-    """What SGLang + FlashInfer 0.2 would run. Decode: tensor cores iff GQA group >= 4
-    (sglang flashinfer_backend should_use_tensor_core). Prefill: FlashInfer wrapper backend 'auto',
-    which selects the FA3 template on sm90."""
+    """Static baseline. Decode: static GQA rule, tensor cores iff GQA group >= 4 (SGLang 0.3.4 uses
+    CUDA cores for groups 1, 2, 4 and 8). Prefill: FlashInfer wrapper backend 'auto', which selects
+    the FA3 template on sm90."""
     if regime.startswith("decode"):
         tc = group >= 4
         return {"decode_p16_graph": ("FI-TC-G" if tc else "FI-CC-G"),
@@ -66,13 +69,12 @@ def sglang_default(regime, group):
 
 
 def default_spec(regime):
-    """Runtime description of the SGLang default (used by guarded leaves)."""
+    """Runtime description of the static baseline (used by guarded leaves)."""
     if regime.startswith("decode"):
         return dict(tc_if_group_ge=4, tc=sglang_default(regime, 4), cc=sglang_default(regime, 1))
     return dict(fixed=sglang_default(regime, 1))
 
 
-# ----------------------------------------------------------------------------- hand-written rules
 def rules(regime, f):
     """Rules written from Exp1 findings and the *training* heatmaps (results/adaptive/fig_best_*).
     f: dict of features."""
@@ -102,7 +104,6 @@ def rules(regime, f):
     raise ValueError(regime)
 
 
-# ----------------------------------------------------------------------------- data
 def load(raw):
     dfs = []
     for p in sorted(glob.glob(os.path.join(raw, "*.csv"))):
@@ -144,7 +145,6 @@ def wide(d, regime):
     return w[R["cands"]].reset_index(), X, meta.group.values
 
 
-# ----------------------------------------------------------------------------- learned models
 def fit_tree(X, T, cands, depth, min_leaf=3):
     best = T.argmin(1)
     srt = np.sort(T, 1)
@@ -157,7 +157,7 @@ def fit_tree(X, T, cands, depth, min_leaf=3):
 
 def guard_leaves(clf, X, T, base, min_gain=1.01):
     """Per leaf: keep the tree's choice only if, on the training samples in that leaf, it beats the
-    SGLang default by >= 1% (geomean); otherwise fall back to the default (leaf class -1)."""
+    static baseline by >= 1% (geomean); otherwise fall back to the baseline (leaf class -1)."""
     leaf_id = clf.apply(X)
     t = clf.tree_
     out = {}
@@ -223,7 +223,6 @@ def cv_depth(X, T, cands, groups, depths=(1, 2, 3, 4, 5, 6, 8, 10)):
     return dsel, res
 
 
-# ----------------------------------------------------------------------------- evaluation
 def evaluate(regime, W, X, groups, policies, cands):
     T = W[cands].values
     base = np.array([cands.index(sglang_default(regime, g)) for g in groups])
@@ -275,7 +274,7 @@ def main():
         guard = guard_leaves(tree, X[tr], T[tr], base_tr)
         dflt = default_spec(regime)
         gj = tree_to_json(tree, cands, f"{regime}: guarded CART depth {dsel} (leaves that do not beat the "
-                          f"SGLang default by >=1% on train fall back to it)", guard, dflt)
+                          f"static baseline by >=1% on train fall back to it)", guard, dflt)
         gm_ = TreeModel(gj)
         models[regime] = gj
         models[regime + "_unguarded"] = tj

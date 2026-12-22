@@ -33,7 +33,6 @@ for it in range(iters):
         o, s = w.forward_return_lse(q, (k_buf, v_buf), causal=False, sm_scale=D ** -0.5)
         outs[b] = o
     torch.cuda.synchronize()
-    # reference
     ref = []
     for i in range(bs):
         idx = kv_indices[kv_indptr[i]:kv_indptr[i + 1]].long().to(dev)

@@ -75,7 +75,6 @@ class CostModel:
         d = json.loads(s)
         return CostModel({k: np.array(v) for k, v in d["coef"].items()}, np.array(d["scale"]))
 
-    # ------------------------------------------------------------------ interpretable form
     def per_unit(self, kind):
         """Coefficients in physical units: us per MB for byte features, us per TFLOP, us per state."""
         c = self.coef[kind] / self.scale

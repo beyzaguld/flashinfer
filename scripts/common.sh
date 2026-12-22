@@ -11,7 +11,7 @@ export PY311=/apps/ACC/PYTHON/3.11.5/GCC/bin/python3
 export LD_LIBRARY_PATH=/apps/ACC/PYTHON/3.11.5/GCC/lib:${LD_LIBRARY_PATH:-}
 unset PYTHONHOME PYTHONPATH
 
-# keep every cache out of $HOME (home quota is almost full)
+# keep every cache out of $HOME
 export PIP_CACHE_DIR=$ROOT/cache/pip
 export XDG_CACHE_HOME=$ROOT/cache/xdg
 export TRITON_CACHE_DIR=$ROOT/cache/triton

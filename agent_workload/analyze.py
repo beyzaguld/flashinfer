@@ -19,7 +19,6 @@ FIG = os.path.join(RES, "figures")
 os.makedirs(FIG, exist_ok=True)
 CFG_COLS = ["grid", "gen", "T", "r", "bs", "depth", "b", "dist", "heads", "seed", "qo", "P", "n", "G", "suffix_mean"]
 
-# palette (dataviz reference instance): diverging red <-> gray <-> blue; categorical in fixed order
 RED, GRAY, BLUE = "#ec4647", "#efefef", "#257de0"
 CAT = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 INK, INK2, GRID = "#191919", "#666666", "#e7e7e7"

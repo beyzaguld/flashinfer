@@ -14,7 +14,6 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from matplotlib.colors import ListedColormap  # noqa: E402
 
-# fixed categorical order (dataviz reference palette); colour follows the kernel, never its rank
 PAL = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 KCOL = {"FI-CC": PAL[0], "FI-TC": PAL[1], "FA2": PAL[2], "FA2-paged256": PAL[3], "FA3": PAL[4],
         "FI-R-FA2": PAL[0], "FI-R-FA3": PAL[1]}
@@ -52,7 +51,6 @@ def heatmaps(picks, regime, out, dists=("constant", "skewed")):
             if S.empty:
                 ax.axis("off")
                 continue
-            # per cell: kernel with the lowest geomean time over seeds; text = speedup over SGLang default
             bss = sorted(S.batch_size.unique())
             lls = sorted(S.mean_len_target.unique())
             M = np.full((len(lls), len(bss)), np.nan)
@@ -75,7 +73,7 @@ def heatmaps(picks, regime, out, dists=("constant", "skewed")):
     handles = [plt.Rectangle((0, 0), 1, 1, color=kcol(c), alpha=0.75) for c in cands]
     fig.legend(handles, cands, loc="upper center", ncol=len(cands), fontsize=8, frameon=False)
     fig.suptitle(f"Fastest kernel per workload ({regime}, training grid); number = speedup of that kernel "
-                 f"over the SGLang default", fontsize=9, y=0.005, va="bottom", color=TXT2)
+                 f"over the static baseline", fontsize=9, y=0.005, va="bottom", color=TXT2)
     fig.tight_layout(rect=(0, 0.03, 1, 0.95))
     fig.savefig(os.path.join(out, f"fig_best_{regime}.png"), dpi=150)
     plt.close(fig)
@@ -109,7 +107,7 @@ def bars(ev, out):
         ax.set_title(r, fontsize=8)
         style(ax)
     for i in range(0, len(regs), nc):
-        axes[i].set_ylabel("geomean speedup vs SGLang default\n(held-out workloads)", fontsize=8)
+        axes[i].set_ylabel("geomean speedup vs static baseline\n(held-out workloads)", fontsize=8)
     fig.tight_layout()
     fig.savefig(os.path.join(out, "fig_speedup_bars.png"), dpi=150)
     plt.close(fig)
@@ -177,7 +175,7 @@ def sim(res, out):
         t = t.drop(columns="n_steps")
         t.to_csv(os.path.join(out, f"sim_table_{tag}.csv"))
         sfx = "-p256" if "p256" in tag else ""
-        base = {"E": f"E:FI-TC{sfx}", "G": f"G:FI-TC-G{sfx}"}  # SGLang default for GQA-4 (Llama-3.1-8B)
+        base = {"E": f"E:FI-TC{sfx}", "G": f"G:FI-TC-G{sfx}"}
         fig, axes = plt.subplots(1, 2, figsize=(11, 3.6), sharey=False)
         for ax, mode in zip(axes, ["E", "G"]):
             pols = [k for k in t.index if k.startswith(mode + ":") and k != base[mode]]
@@ -199,7 +197,7 @@ def sim(res, out):
             else:
                 ymin = min((t.loc[base[mode]] / t.loc[k]).min() for k in pols)
                 ax.set_ylim(min(0.95, ymin - 0.01), ymax + 0.01)
-            ax.set_title(("eager" if mode == "E" else "CUDA graph") + f": speedup vs {base[mode]} (SGLang default)",
+            ax.set_title(("eager" if mode == "E" else "CUDA graph") + f": speedup vs {base[mode]} (static GQA rule)",
                          fontsize=8)
             ax.legend(fontsize=6, frameon=False)
             style(ax)

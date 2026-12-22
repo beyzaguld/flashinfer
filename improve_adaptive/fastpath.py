@@ -2,16 +2,15 @@
 Low-overhead launch path for FlashInfer 0.2.0 wrappers.
 
 In FlashInfer 0.2.0 every run() goes through (1) the wrapper's Python argument handling and
-(2) a torch.library.custom_op registered op (`flashinfer::<uri>_run`). With torch 2.4 the
-custom-op dispatcher costs ~150 us of host time per call (measured in bench_grid: launch_us of
-FlashInfer run() is 180-260 us while FA2/FA3 need 10-18 us). In eager mode this is paid on
-every layer and dominates short decode kernels.
+(2) a torch.library.custom_op registered op (`flashinfer::<uri>_run`). With torch 2.4
+run() takes 184-234 us of host time per call, while FA2/FA3 need 11-18 us (launch_us in
+bench_grid). In eager mode this is paid on every layer and dominates short decode kernels.
 
 FastRun records, once per plan(), the exact argument list that run() passes to the custom op,
 and afterwards calls the op's underlying Python function (`CustomOpDef._init_fn`, i.e. the
 function that was decorated) directly, substituting only q / k / v. The same pybind kernel entry
 point and the same plan_info / workspace buffers are used, so the GPU work is bit-identical;
-the only thing skipped is the dispatcher and the per-call Python checks. It is CUDA-graph safe.
+the only thing skipped is the dispatcher and the per-call Python checks.
 """
 from types import SimpleNamespace
 

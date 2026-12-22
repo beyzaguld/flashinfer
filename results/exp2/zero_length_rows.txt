@@ -1,0 +1,24 @@
+kv_lengths=0,700 iterations=150 seed=1
+fa2: iterations with non-zero output in rows without KV tokens: 0
+fa3: iterations with non-zero output in rows without KV tokens: 150
+largest fa2/fa3 difference in the other rows: 4.9e-04
+kv_lengths=0,700 iterations=150 seed=2
+fa2: iterations with non-zero output in rows without KV tokens: 0
+fa3: iterations with non-zero output in rows without KV tokens: 150
+largest fa2/fa3 difference in the other rows: 4.9e-04
+kv_lengths=3,0,900,6 iterations=150 seed=1
+fa2: iterations with non-zero output in rows without KV tokens: 0
+fa3: iterations with non-zero output in rows without KV tokens: 150
+largest fa2/fa3 difference in the other rows: 3.9e-03
+kv_lengths=3,0,900,6 iterations=150 seed=2
+fa2: iterations with non-zero output in rows without KV tokens: 0
+fa3: iterations with non-zero output in rows without KV tokens: 150
+largest fa2/fa3 difference in the other rows: 3.9e-03
+kv_lengths=3,5,900,6 iterations=150 seed=1
+fa2: iterations with non-zero output in rows without KV tokens: 0
+fa3: iterations with non-zero output in rows without KV tokens: 0
+largest fa2/fa3 difference in the other rows: 3.9e-03
+kv_lengths=3,5,900,6 iterations=150 seed=2
+fa2: iterations with non-zero output in rows without KV tokens: 0
+fa3: iterations with non-zero output in rows without KV tokens: 0
+largest fa2/fa3 difference in the other rows: 3.9e-03

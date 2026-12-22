@@ -1,6 +1,6 @@
 #!/bin/bash
 # Main Exp2 sweep (config "noradix"): one job per (backend, dataset), 3 reps. Run on the login node (only sbatch).
-# Other variants: EXTRA_SERVER_ARGS="--context-length 4096" (ctx4096), "--disable-cuda-graph", or no extra args (default).
+# Other variants: X="--context-length 4096" V=ctx4096, X=--disable-cuda-graph V=nocudagraph, X=" " V=default
 cd /gpfs/projects/etur76/flashinfer-repro
 CFG=${CFG:-sglang}; REPS=${REPS:-3}; X=${X:---disable-radix-cache}; V=${V:-noradix}
 for B in flashinfer triton; do

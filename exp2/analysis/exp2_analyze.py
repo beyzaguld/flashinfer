@@ -28,7 +28,7 @@ for f in sorted(glob.glob(f"{LOGS}/A_e2_*_*.out")):
     job, node, tag = int(m[1]), m[2], m[3]
     parts = tag.split("__")
     if len(parts) < 3 or tag.startswith("debug"): continue
-    if not glob.glob(f"{RAW}/{tag}/server_{job}*.log"): continue  # results moved away (crashed / port-clash runs)
+    if not glob.glob(f"{RAW}/{tag}/server_{job}*.log"): continue  # excluded run (server crash or port clash): its files are not in raw/
     cfg, backend, dataset = parts[:3]; variant = parts[3] if len(parts) > 3 else "default"
     for line in txt.splitlines():
         m = re.match(r"rep (\d+) rate ([\d.]+) n (\d+) : (.*)", line)
@@ -38,7 +38,7 @@ for f in sorted(glob.glob(f"{LOGS}/A_e2_*_*.out")):
         for k, v in FIELDS.items():
             mm = re.search(re.escape(k) + r": ([\d.]+)", m[4])
             rec[v] = float(mm[1]) if mm else np.nan
-        if np.isnan(rec["completed"]): continue  # run still in progress
+        if np.isnan(rec["completed"]): continue  # incomplete run
         rec["errors"] = rec["n"] - rec["completed"]
         rows.append(rec)
 runs_all = pd.DataFrame(rows).sort_values(["cfg", "dataset", "variant", "backend", "rate", "rep"])
@@ -72,7 +72,6 @@ sel = pd.DataFrame(sel)
 sel.to_csv(f"{OUT}/exp2_operating_points.csv", index=False)
 print(sel.to_string())
 
-# same-rate comparison flashinfer vs triton
 cmp = []
 for (cfg, ds, var), g in agg.groupby(["cfg", "dataset", "variant"]):
     p = g.pivot(index="rate", columns="backend", values=["median_itl_ms_mean", "median_ttft_ms_mean", "p99_ttft_ms_mean"])
@@ -88,7 +87,6 @@ cmp = pd.DataFrame(cmp); cmp.to_csv(f"{OUT}/exp2_same_rate.csv", index=False)
 if len(cmp): print(cmp.round(2).to_string())
 
 COL = {"triton": "#d62728", "flashinfer": "#1f77b4"}
-# curves
 for (cfg, var), gg in agg.groupby(["cfg", "variant"]):
     dsets = sorted(gg["dataset"].unique())
     fig, axs = plt.subplots(len(dsets), 3, figsize=(14, 3.6 * len(dsets)), squeeze=False)
@@ -104,7 +102,6 @@ for (cfg, var), gg in agg.groupby(["cfg", "variant"]):
     fig.suptitle(f"SGLang 0.3.4, Llama-3.1-8B fp16, 1x H100 64GB ({cfg}, {var})")
     fig.tight_layout(); fig.savefig(f"{FIG}/curves_{cfg}_{var}.png", dpi=130); plt.close(fig)
 
-# Fig.7-style bars, one figure per (cfg, variant)
 for (cfg, var), s in (sel.groupby(["cfg", "variant"]) if len(sel) else []):
     fig, axs = plt.subplots(1, 2, figsize=(11, 4))
     for ax, (m, lab) in zip(axs, [("itl", "median ITL (ms)"), ("ttft", "median TTFT (ms)")]):
@@ -128,7 +125,7 @@ for (cfg, var), s in (sel.groupby(["cfg", "variant"]) if len(sel) else []):
     fig.tight_layout(); fig.savefig(f"{FIG}/fig7_{cfg}_{var}.png", dpi=130); plt.close(fig)
 print("figures in", FIG)
 
-# ---- decode-step time vs batch size, from the server logs ("Decode batch" lines, logged every 40 decode steps;
+# decode-step time vs batch size, from the server logs ("Decode batch" lines, logged every 40 decode steps;
 # gen throughput is averaged over that interval, so step_ms = running_req / throughput includes interleaved prefills)
 dec = []
 pat = re.compile(r"Decode batch\. #running-req: (\d+), #token: (\d+), token usage: [\d.]+, gen throughput \(token/s\): ([\d.]+)")
@@ -159,7 +156,6 @@ if len(dec):
         fig.savefig(f"{FIG}/decode_step_vs_batch_{cfg}_{var}.png", dpi=130); plt.close(fig)
 print("done")
 
-# ---- server crash bookkeeping (CUDA illegal memory access seen with FlashInfer 0.2 + radix cache)
 cr = []
 for f in glob.glob(f"{OUT}/raw*/*/server_*.log"):
     tag = os.path.basename(os.path.dirname(f)); txt = open(f, errors="ignore").read()
@@ -168,7 +164,6 @@ for f in glob.glob(f"{OUT}/raw*/*/server_*.log"):
 cr = pd.DataFrame(cr).sort_values(["tag", "log"]); cr.to_csv(f"{OUT}/exp2_server_crashes.csv", index=False)
 print(cr.groupby("tag").agg(servers=("log", "size"), crashes=("illegal_memory_access", "sum"), prefills=("prefill_batches", "sum")).to_string())
 
-# ---- static-batch decode-step benchmark (exp2/bench/bench_decode_step.py)
 ds = []
 for f in glob.glob(f"{OUT}/decode_step/*.txt"):
     for line in open(f):

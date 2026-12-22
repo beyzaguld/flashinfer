@@ -39,7 +39,6 @@ HEADS = {  # name -> (num_qo_heads, num_kv_heads)
 }
 
 
-# ----------------------------------------------------------------------------- timing helpers
 _FLUSH_G = {}
 
 
@@ -113,7 +112,6 @@ def plan_time_us(plan, reps=7):
     return float(np.median(ts))
 
 
-# ----------------------------------------------------------------------------- grids
 def grid_configs(name):
     """List of config dicts. Each has 'make' args for the workload generator + heads."""
     cfgs = []
@@ -192,7 +190,6 @@ def make_workload(c):
     raise ValueError(c["gen"])
 
 
-# ----------------------------------------------------------------------------- candidate plans
 TAUS = (0, 2048, 8192, 32768, 131072)
 
 
@@ -239,7 +236,6 @@ def build_all(pool, q, c, args):
     if c.get("sel"):
         yield from build_sel(pool, q, c, args, depth)
         return
-    # baselines
     yield lambda: V.build_fa(pool, q, args.max_bytes)
     kinds = ("cc", "tc") if decode else ("fa2", "fa3")
     for k in kinds:
@@ -253,12 +249,10 @@ def build_all(pool, q, c, args):
         if depth > 1:
             yield (lambda be=be: V.build_multilevel(pool, q, 2, be))    # FI-ML-2 (only roots shared)
     all_nodes = [n.id for n in wl.nodes]
-    # OURS fused with all nodes: all backend combos
     for pb in ("fa2", "fa3"):
         for rk in kinds:
             yield (lambda pb=pb, rk=rk: V.build_fused(pool, q, all_nodes, pb, rk,
                                                        name=f"OURS-all-{pb}-{rk}"))
-    # level subsets (only for regular trees with depth >= 2) and node thresholds
     yield "PICK_COMBO"
     if depth >= 2 and c["gen"] != "trace":
         for k in range(1, depth):

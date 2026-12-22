@@ -49,7 +49,6 @@ def main():
     dec = pc[pc.grid.isin(["A", "B", "C", "T"])].copy()
     dec = dec[dec.w_n_nodes > 0]
 
-    # ---- T1 overview
     rows = []
     for (g, h), d in dec.groupby(["grid", "heads"]):
         rows.append(dict(grid=g, heads=h, configs=len(d),
@@ -64,7 +63,6 @@ def main():
             "T = random agent traces (all seeds). win/loss = share of configs where ours_all is >5% faster / slower than flat.\n\n"
             + md(pd.DataFrame(rows)))
 
-    # ---- T2 L2 reuse / memory layout
     A = pc[(pc.grid == "A") & (pc.heads == "GQA4") & (pc["T"] == 4096) & (pc.dist == "constant") & (pc.bs.isin([16, 64, 256]))]
     t2 = A[["bs", "r", "flat_cc", "flat_tc", "flatdup", "fa3_padded", "fa2_paged", "ml_stock", "ml_fa2", "ours_all"]].sort_values(["bs", "r"])
     section("T2. Absolute kernel times (us), GQA-4, depth 1, mean context 4096, constant unique lengths",
@@ -72,7 +70,6 @@ def main():
             "fa3_padded = FA3 on a contiguous padded cache (prefix duplicated), fa2_paged = FA2 paged-256 with prefix blocks shared.\n\n"
             + md(t2.assign(r=t2.r.map(lambda x: f"{x:.2f}"), bs=t2.bs.astype(int)), "{:.1f}"))
 
-    # ---- T3 depth effect: ours vs FlashInfer multi-level (FA2 template) at full depth
     raw = AN.load()
     B = raw[raw.grid == "B"]
     rows = []
@@ -92,7 +89,6 @@ def main():
             "Ratio = FlashInfer MultiLevelCascade time / ours (both materialize every tree node), geometric mean over branching factors, batch sizes and skews.\n\n"
             + md(pd.DataFrame(rows)))
 
-    # ---- T4 parallel generation
     C = pc[(pc.grid == "C")].copy()
     ev = pd.read_csv(os.path.join(RES, "model_eval.csv"))
     selt = {}
@@ -102,7 +98,6 @@ def main():
     pc["sel_insample"] = [selt.get(k, np.nan) for k in pc_cfg]
     C = pc[(pc.grid == "C")].copy()
     C["sel_x"] = C.flat / C.sel_insample
-    # pargen figure with the model-selected plan
     fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.4))
     for ax, bs in zip(axes, (16, 64)):
         d = C[(C.heads == "GQA4") & (C.bs == bs)]
@@ -130,7 +125,6 @@ def main():
             "G = bs/n prompts of P tokens, n samples each, unique suffix mean 256 (skewed). Speedups vs flat decode (x). "
             "ours_best = best of all our plans (incl. the n_v>=2 threshold plans and FA3 template); sel_x = plan chosen by the cost model among the measured candidates (in-sample).\n\n" + md(t4))
 
-    # ---- T5 plan overhead
     rows = []
     for (g, h), d in dec.groupby(["grid", "heads"]):
         step_flat = d.plan_flat + NL * d.flat
@@ -143,7 +137,6 @@ def main():
     section("T5. Host plan() overhead and per-decode-step cost (plan once + 32 layers x kernel)",
             md(pd.DataFrame(rows)))
 
-    # ---- T6b skew of unique lengths
     A = pc[(pc.grid == "A") & (pc.r > 0)]
     rows = []
     for (h, T_, dist), d in A.groupby(["heads", "T", "dist"]):
@@ -155,7 +148,6 @@ def main():
             "FI_flat_vs_FA2_paged > 1 means FlashInfer's flat (load-balanced) decode is faster than FA2 paged on the same shared-block cache.\n\n"
             + md(pd.DataFrame(rows)))
 
-    # ---- T6 append mode
     P = pc[pc.grid == "P"].copy()
     P["stock_x"] = P.flat / P.ml_stock
     P["FI_ML_FA2_x"] = P.flat / P.ml_fa2
@@ -165,7 +157,6 @@ def main():
     section("T6. Append / multi-turn prefill (qo new tokens per request) with shared prefix, GQA-4",
             "flat = best of FlashInfer paged prefill FA2/FA3 template.\n\n" + md(t6))
 
-    # ---- regime map figure
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.8))
     dec["sel_insample"] = pc.loc[dec.index, "sel_insample"]
     for ax, (col, nm) in zip(axes, (("ours_all", "ours, all nodes materialized (always cascade)"),
@@ -187,7 +178,6 @@ def main():
     fig.savefig(os.path.join(FIG, "regime_map.png"), bbox_inches="tight")
     plt.close(fig)
 
-    # ---- model fit figure
     ev_path = os.path.join(RES, "model_eval.csv")
     if os.path.exists(ev_path):
         ev = pd.read_csv(ev_path)
@@ -213,7 +203,6 @@ def main():
                 "us/MB of KV per layer: 1/(value) = effective bandwidth (0.65 us/MB = 1.5 TB/s). Redundant re-reads (served from L2) are much cheaper than distinct reads.\n\n"
                 + md(coef, "{:.4f}"))
 
-    # ---- selector evaluation
     sel_files = glob.glob(os.path.join(RES, "gridSEL_*.csv"))
     if sel_files:
         S = pd.concat([pd.read_csv(f) for f in sel_files])
@@ -232,7 +221,7 @@ def main():
             nodes = int(g.w_n_nodes.iloc[0])
             pol = {
                 "flat-cc": "FI-flat-cc", "flat-tc": "FI-flat-tc",
-                "FA (best of FA3-padded, FA2-paged)": None,
+                "FA (best of FA3-padded, FA2-paged)": "FA",
                 "FI cascade stock (all levels)": ml_full if nodes else "FI-flat-tc",
                 "FI cascade FA2 (all levels)": ml_fa2_full if nodes else "FI-flat-tc",
                 "ours, all nodes (fa2-tc)": "OURS-all-fa2-tc" if nodes else "FI-flat-tc",
@@ -245,7 +234,7 @@ def main():
             rec["oracle"] = orc
             rec["oracle_run"] = min(t.values())
             for p, k in pol.items():
-                if k is None:
+                if k == "FA":
                     rec[p] = min([t[x] for x in ("FA3-padded", "FA2-paged") if x in t], default=np.nan)
                     rec[p + "|plan"] = 0.0
                 else:
@@ -264,13 +253,13 @@ def main():
         for h, e in E.groupby("heads"):
             for p in pols:
                 v = e[p]
-                rows.append(dict(heads=h, traces=len(e), policy=p,
+                rows.append(dict(heads=h, traces=int(v.notna().sum()), policy=p,
                                  speedup_vs_flat_tc=gm(e["flat-tc"] / v),
                                  speedup_vs_flat_best=gm(e["flat-best"] / v),
                                  worst_vs_flat_best=float((e["flat-best"] / v).min()),
                                  regret_gmean=f"{(gm(v / e.oracle) - 1) * 100:.1f}%",
                                  regret_p90=f"{(np.nanpercentile(v / e.oracle, 90) - 1) * 100:.1f}%",
-                                 within5pct_of_oracle=f"{((v / e.oracle) <= 1.05).mean() * 100:.0f}%",
+                                 within5pct_of_oracle=f"{((v / e.oracle).dropna() <= 1.05).mean() * 100:.0f}%",
                                  step_speedup_vs_flat_tc=gm((e["flat-tc|plan"] + NL * e["flat-tc"]) / (e[p + "|plan"] + NL * v))))
         T = pd.DataFrame(rows)
         T.to_csv(os.path.join(RES, "selector_summary.csv"), index=False)
@@ -278,7 +267,6 @@ def main():
                 f"GQA-4: seeds 100-299, MHA: seeds 300-359 (never used for fitting). Oracle = fastest of all variants measured for the trace "
                 f"(this run + the exploration run with level/threshold plans). Median selector decision time: {E.sel_us.median():.0f} us (Python).\n\n"
                 + md(T))
-        # figure
         fig, axes = plt.subplots(1, 2, figsize=(10, 3.8))
         short = {"flat-cc": "flat cc", "flat-tc": "flat tc", "FA (best of FA3-padded, FA2-paged)": "FA best",
                  "FI cascade stock (all levels)": "FI casc.\nstock", "FI cascade FA2 (all levels)": "FI casc.\nFA2",
@@ -299,7 +287,6 @@ def main():
         fig.tight_layout()
         fig.savefig(os.path.join(FIG, "selector_policies.png"), bbox_inches="tight")
         plt.close(fig)
-        # regret CDF
         fig, ax = plt.subplots(figsize=(5.5, 3.6))
         for k, p in enumerate(["flat-tc", "ours, all nodes (fa2-tc)", "FI cascade FA2 (all levels)",
                                "FI cascade stock (all levels)", "selector (traces+grids model)"]):

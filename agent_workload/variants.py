@@ -21,7 +21,7 @@ They differ only in how the KV cache is laid out and how the work is split into 
                     merges a variable number of attention states per request.
                     => 3-4 kernels independent of tree depth, FlashInfer's load balancer sees all
                        tree nodes of all levels at once, and M can be any subset of nodes
-                       (chosen by the cost model in selector.py).
+                       (chosen by the cost model in costmodel.py).
 """
 from __future__ import annotations
 
@@ -51,7 +51,6 @@ D = 128
 HQ = 32
 WS_BYTES = 256 * 1024 * 1024
 
-# ----------------------------------------------------------------------------- merge kernel
 LSE_BASE2 = True  # set by probe_lse_base()
 
 
@@ -136,7 +135,6 @@ def probe_lse_base():
     return dict(lse_err_base2=e2, lse_err_ln=ee, base2=LSE_BASE2)
 
 
-# ----------------------------------------------------------------------------- paged KV pool
 class KVPool:
     """Unified paged KV pool for one workload: every internal node and every suffix owns its own
     pages (node lengths are page multiples). Page ids are randomly permuted (realistic allocation)."""
@@ -188,7 +186,6 @@ def _host(x):
     return torch.as_tensor(np.asarray(x), dtype=torch.int32)
 
 
-# ----------------------------------------------------------------------------- reference
 def reference(pool: KVPool, q: torch.Tensor, qo_indptr: np.ndarray, reqs: List[int]):
     """fp32 attention for the given requests. q: [sum(qo_len), HQ, D]. Returns {r: [qo, HQ, D]}.
     Causal for append (query token j of request r sees KV positions <= L - qo + j)."""
@@ -210,7 +207,6 @@ def reference(pool: KVPool, q: torch.Tensor, qo_indptr: np.ndarray, reqs: List[i
     return out
 
 
-# ----------------------------------------------------------------------------- variant builders
 class Variant:
     """name, run() -> output [sum(qo), HQ, D]; plan() re-plans (host overhead measurement)."""
 
@@ -471,7 +467,6 @@ def build_fa(pool: KVPool, q, max_padded_bytes=16e9):
         return out
     k_p = torch.zeros(nb, B, hk, D, dtype=DT, device=DEV)
     v_p = torch.zeros_like(k_p)
-    # fill blocks from the requests' contiguous KV
     filled = set()
     for r in range(bs):
         k, v = pool.req_kv(r)

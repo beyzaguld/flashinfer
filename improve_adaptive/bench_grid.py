@@ -47,7 +47,6 @@ HEADS = {"MHA": 32, "GQA-4": 8, "GQA-8": 4}
 WS_BYTES = 256 * 1024 * 1024
 
 
-# ----------------------------------------------------------------------------- workloads
 def gen_lengths(dist, bs, seed, mean_len, sigma=1.0):
     """constant / uniform / skewed come from Exp1 (bench_fig8.gen_lengths).
     lognormal: 'realistic' serving context lengths. ShareGPT prompt+response lengths are
@@ -64,7 +63,6 @@ def gen_lengths(dist, bs, seed, mean_len, sigma=1.0):
     return [int(x) for x in lens]
 
 
-# ----------------------------------------------------------------------------- timing
 _SLEEP_CYC = int(1.5e6)  # ~0.75 ms at 1.98 GHz: hides host launch latency of every candidate
 
 
@@ -123,7 +121,6 @@ def plan_us(plan, reps=10):
     return float(np.median(ts))
 
 
-# ----------------------------------------------------------------------------- decode
 _WS = {}
 
 
@@ -250,7 +247,6 @@ def build_decode(lens, Hk, max_padded_bytes, ref_rows=8):
     return cands, check, nbytes
 
 
-# ----------------------------------------------------------------------------- prefill
 def build_prefill(lens, Hk):
     total = sum(lens)
     q = torch.randn(total, HQ, D, dtype=DT, device=DEV)
@@ -297,7 +293,6 @@ def build_prefill(lens, Hk):
     return cands, check, flops
 
 
-# ----------------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
@@ -366,7 +361,7 @@ def main():
                 ok = bool(err <= a.err_tol) if not math.isnan(err) else True
                 lu = launch_us(fn)
                 # the sleep kernel must outlast the host launch time, otherwise GPU idle time leaks
-                # into the measurement (happened on a node with a 4.5x slower host)
+                # into the measurement
                 g_med, g_min = gpu_time_us(fn, a.iters, max(_SLEEP_CYC, int(3 * lu * 2000)))
                 eu = eager_us(fn)
                 pu = plan_us(plan) if plan is not None else 0.0

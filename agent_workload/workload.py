@@ -45,7 +45,6 @@ class Workload:
     qo_len: np.ndarray            # query tokens per request (1 = decode)
     meta: dict = field(default_factory=dict)
 
-    # ------------------------------------------------------------------ derived quantities
     @property
     def bs(self) -> int:
         return len(self.suffix_len)
@@ -99,7 +98,6 @@ class Workload:
         return self
 
 
-# ---------------------------------------------------------------------- helpers
 def _round_page(x: float) -> int:
     return int(max(PAGE, PAGE * round(float(x) / PAGE)))
 
@@ -156,14 +154,12 @@ def _finalize(nodes: List[Node], req_node: List[int], suffix, qo_len, meta) -> W
     req_node = np.array([remap[v] if v >= 0 else -1 for v in req_node], dtype=np.int64)
     w = Workload(keep, req_node, np.asarray(suffix, dtype=np.int64),
                  np.asarray(qo_len, dtype=np.int64), meta)
-    # contiguity check (DFS order)
     for n in w.nodes:
         members = [r for r in range(n.lo, n.hi) if n.id in w.path(r)]
         assert len(members) == n.hi - n.lo, "requests below a node are not contiguous"
     return w.validate()
 
 
-# ---------------------------------------------------------------------- generator 1: controlled tree
 def regular_tree(level_lens: List[int], fanouts: List[int], suffix_mean: float,
                  suffix_dist: str = "constant", qo_len: int = 1, seed: int = 0) -> Workload:
     """Regular prefix tree.
@@ -237,7 +233,6 @@ def ratio_tree(total_ctx: int, shared_ratio: float, bs: int, depth: int = 1, bra
     return wl
 
 
-# ---------------------------------------------------------------------- generator 2: random agent traces
 def agent_trace(seed: int, max_bs: int = 256, qo_len: int = 1) -> Workload:
     """Randomized, irregular agent batch (used as held-out evaluation set).
 
@@ -306,8 +301,6 @@ def agent_trace(seed: int, max_bs: int = 256, qo_len: int = 1) -> Workload:
     return _finalize(nodes, req_node, suffix, np.full(len(req_node), qo_len), meta)
 
 
-
-# ---------------------------------------------------------------------- config -> workload (shared by bench + analysis)
 def make_workload(c: dict) -> Workload:
     def g(k, d=None):
         v = c.get(k, d)

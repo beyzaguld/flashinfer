@@ -47,7 +47,6 @@ MAX_CTX = 12288
 NCOPY = 8
 
 
-# ----------------------------------------------------------------------------- trace
 def make_trace(steps, seed, max_bs, budget):
     rng = np.random.default_rng(seed)
     # arrival rate per step: idle -> burst -> drain -> medium -> heavy burst -> tail
@@ -109,7 +108,6 @@ def block_table(indices, pp, width):
     return bt
 
 
-# ----------------------------------------------------------------------------- model pieces
 class Model:
     def __init__(self, gemm, max_bs):
         self.gemm = gemm
@@ -144,7 +142,6 @@ def ws(key):
     return _WS[key]
 
 
-# ----------------------------------------------------------------------------- executors
 class EagerFI:
     def __init__(self, cache, page, tc, fast):
         self.w = flashinfer.BatchDecodeWithPagedKVCacheWrapper(ws(("e", page, tc)), "NHD", use_tensor_cores=tc)
@@ -237,7 +234,6 @@ class GraphVariant:
         st["graph"].replay()
 
 
-# ----------------------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pool", default="p16", choices=["p16", "p256"])
@@ -280,7 +276,7 @@ def main():
     disp_e = Dispatcher.load(a.models, f"decode_{a.pool}_eager")
     disp_g = Dispatcher.load(a.models, f"decode_{a.pool}_graph")
     print("dispatchers:", mj[f"decode_{a.pool}_eager"].get("desc"), "|", mj[f"decode_{a.pool}_graph"].get("desc"))
-    default_e = f"FI-TC{sfx}" if HQ // HK >= 4 else f"FI-CC{sfx}"   # SGLang: tensor cores iff group >= 4
+    default_e = f"FI-TC{sfx}" if HQ // HK >= 4 else f"FI-CC{sfx}"
     default_g = f"FI-TC-G{sfx}" if HQ // HK >= 4 else f"FI-CC-G{sfx}"
 
     # policies: name -> (mode, chooser) ; chooser(lens) -> (variant, fast)

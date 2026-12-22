@@ -20,6 +20,7 @@ sglang__flashinfer__variable__ctx4096,server_49979015_s1.log,True,148,114
 sglang__flashinfer__variable__ctx4096,server_49979015_s2.log,True,259,106
 sglang__flashinfer__variable__ctx4096,server_49979015_s3.log,True,847,182
 sglang__flashinfer__variable__ctx4096,server_49979015_s4.log,False,1805,138
+sglang__flashinfer__variable__default,server_49976479.log,True,849,972
 sglang__flashinfer__variable__default,server_49977490_s1.log,True,2837,1575
 sglang__flashinfer__variable__default,server_49977656_s1.log,True,8001,407
 sglang__flashinfer__variable__default,server_49978991_s1.log,False,2681,324

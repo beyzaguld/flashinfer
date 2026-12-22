@@ -215,8 +215,8 @@ GQA-4: seeds 100-299, MHA: seeds 300-359 (never used for fitting). Oracle = fast
 | GQA4 | 200 | flat-cc | 0.75 | 0.73 | 0.22 | 53.4% | 236.4% | 34% | 0.75 |
 | GQA4 | 200 | flat-tc | 1.00 | 0.98 | 0.77 | 15.3% | 57.8% | 46% | 1.00 |
 | GQA4 | 200 | FA (best of FA3-padded, FA2-paged) | 0.71 | 0.69 | 0.51 | 62.2% | 152.2% | 0% | 0.75 |
-| GQA4 | 200 | FI cascade stock (all levels) | 0.41 | 0.40 | 0.24 | 178.8% | 248.7% | 0% | 0.37 |
-| GQA4 | 200 | FI cascade FA2 (all levels) | 0.83 | 0.81 | 0.38 | 39.2% | 92.7% | 6% | 0.77 |
+| GQA4 | 199 | FI cascade stock (all levels) | 0.41 | 0.40 | 0.24 | 179.2% | 249.1% | 0% | 0.37 |
+| GQA4 | 199 | FI cascade FA2 (all levels) | 0.83 | 0.81 | 0.38 | 38.9% | 90.6% | 6% | 0.77 |
 | GQA4 | 200 | ours, all nodes (fa2-cc) | 0.95 | 0.93 | 0.51 | 21.7% | 57.1% | 24% | 0.89 |
 | GQA4 | 200 | ours, all nodes (fa2-tc) | 0.92 | 0.90 | 0.53 | 24.8% | 57.3% | 12% | 0.88 |
 | GQA4 | 200 | selector (grids-only model) | 1.07 | 1.05 | 0.76 | 7.7% | 16.8% | 56% | 1.04 |
@@ -224,8 +224,8 @@ GQA-4: seeds 100-299, MHA: seeds 300-359 (never used for fitting). Oracle = fast
 | MHA | 60 | flat-cc | 1.01 | 0.95 | 0.67 | 29.5% | 101.3% | 33% | 1.01 |
 | MHA | 60 | flat-tc | 1.00 | 0.94 | 0.76 | 31.1% | 108.0% | 30% | 1.00 |
 | MHA | 60 | FA (best of FA3-padded, FA2-paged) | 0.68 | 0.64 | 0.41 | 91.9% | 204.3% | 5% | 0.70 |
-| MHA | 60 | FI cascade stock (all levels) | 0.97 | 0.90 | 0.50 | 35.7% | 74.5% | 0% | 0.87 |
-| MHA | 60 | FI cascade FA2 (all levels) | 1.10 | 1.03 | 0.51 | 19.0% | 40.4% | 17% | 1.05 |
+| MHA | 59 | FI cascade stock (all levels) | 0.97 | 0.91 | 0.50 | 34.7% | 61.8% | 0% | 0.87 |
+| MHA | 59 | FI cascade FA2 (all levels) | 1.11 | 1.04 | 0.51 | 17.8% | 33.1% | 17% | 1.06 |
 | MHA | 60 | ours, all nodes (fa2-cc) | 1.23 | 1.15 | 0.67 | 6.3% | 24.1% | 73% | 1.19 |
 | MHA | 60 | ours, all nodes (fa2-tc) | 1.20 | 1.12 | 0.63 | 9.6% | 29.3% | 55% | 1.16 |
 | MHA | 60 | selector (grids-only model) | 1.26 | 1.18 | 0.77 | 4.0% | 10.7% | 75% | 1.23 |

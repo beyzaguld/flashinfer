@@ -48,7 +48,6 @@ H100_SXM_BW = 3.35e12
 H100_SXM_FP16_DENSE = 989.4e12
 
 
-# ----------------------------------------------------------------------------- GPU peaks
 def gpu_peaks():
     props = torch.cuda.get_device_properties(0)
     info = {"name": props.name, "sm_count": props.multi_processor_count,
@@ -113,7 +112,6 @@ def gpu_peaks():
     return info
 
 
-# ----------------------------------------------------------------------------- workloads
 def gen_lengths(dist, bs, seed, mean_len=1024, zipf_a=1.2):
     rng = np.random.default_rng(seed)
     if dist == "constant":
@@ -146,7 +144,6 @@ def gen_lengths(dist, bs, seed, mean_len=1024, zipf_a=1.2):
     return [int(x) for x in lens]
 
 
-# ----------------------------------------------------------------------------- timing
 _FLUSH = None
 
 
@@ -189,7 +186,6 @@ def wall_time_ms(fn):
     return triton.testing.do_bench(fn, warmup=25, rep=200, return_mode="median")
 
 
-# ----------------------------------------------------------------------------- decode
 def build_decode(lens, num_kv_heads, page_size=16, fa2_page=256, max_padded_bytes=12e9):
     bs = len(lens)
     Hq, Hk, D = NUM_QO_HEADS, num_kv_heads, HEAD_DIM
@@ -214,7 +210,6 @@ def build_decode(lens, num_kv_heads, page_size=16, fa2_page=256, max_padded_byte
 
     kernels = {}
 
-    # ---------------- FlashInfer paged KV (NHD), page_size tokens per page
     pages_per = [math.ceil(L / page_size) for L in lens]
     n_pages = sum(pages_per)
     kv_data = torch.empty(n_pages, 2, page_size, Hk, D, dtype=DT, device=DEV)
@@ -241,12 +236,11 @@ def build_decode(lens, num_kv_heads, page_size=16, fa2_page=256, max_padded_byte
         w.plan(indptr, indices, last, Hq, Hk, D, page_size, q_data_type=DT, kv_data_type=DT)
         kernels[f"FlashInfer{'-TC' if tc else ''}"] = (lambda w=w: w.run(q, kv_data_perm))
 
-    # ---------------- FA2, contiguous padded cache
     q4 = q.unsqueeze(1)  # [bs, 1, Hq, D]
     if padded_ok:
         kernels["FA2"] = lambda: fa2_kvcache(q4, k_c, v_c, cache_seqlens=seqlens)
 
-    # ---------------- FA2, paged (block size must be a multiple of 256)
+    # FA2 paged cache: the block size must be a multiple of 256
     fpp = [math.ceil(L / fa2_page) for L in lens]
     max_blocks = max(fpp)
     nb = sum(fpp)
@@ -263,7 +257,6 @@ def build_decode(lens, num_kv_heads, page_size=16, fa2_page=256, max_padded_byte
             p += 1
     kernels["FA2-paged256"] = lambda: fa2_kvcache(q4, k_p, v_p, cache_seqlens=seqlens, block_table=bt)
 
-    # ---------------- FA3, contiguous padded cache
     if HAS_FA3 and padded_ok:
         kernels["FA3"] = lambda: fa3.flash_attn_with_kvcache(q4, k_c, v_c, cache_seqlens=seqlens)
 
@@ -340,7 +333,6 @@ def build_prefill(lens, num_kv_heads=32, page_size=16):
     return kernels, flops, ref
 
 
-# ----------------------------------------------------------------------------- main
 def run(args):
     torch.backends.cuda.matmul.allow_tf32 = False
     peaks = gpu_peaks()
@@ -421,7 +413,6 @@ def run(args):
                                   flush=True)
                         del kernels, ref
                         torch.cuda.empty_cache()
-                    # write incrementally
                     import pandas as pd
                     pd.DataFrame(rows).to_csv(args.out, index=False)
     import pandas as pd

@@ -1,28 +1,40 @@
 --- remainder kernel cc
-  fixed extra cost of a cascade plan (2 more kernels + merge): 11.2 us
-  GQA4: gain(v) = (0.1176 * n_v -0.1403) us per MB of node KV -0.000 us * n_v ; node worth materializing iff n_v >= 2
-      n_v=  4: cascade beats flat once shared KV >=    33.8 MB/layer =     8261 tokens
-      n_v= 16: cascade beats flat once shared KV >=     6.4 MB/layer =     1566 tokens
-      n_v= 64: cascade beats flat once shared KV >=     1.5 MB/layer =      369 tokens
-  MHA: gain(v) = (0.1231 * n_v -0.1403) us per MB of node KV -0.000 us * n_v ; node worth materializing iff n_v >= 2
-      n_v=  4: cascade beats flat once shared KV >=    31.7 MB/layer =     1937 tokens
-      n_v= 16: cascade beats flat once shared KV >=     6.1 MB/layer =      373 tokens
-      n_v= 64: cascade beats flat once shared KV >=     1.4 MB/layer =       88 tokens
-  GQA8: gain(v) = (0.1103 * n_v -0.1403) us per MB of node KV -0.000 us * n_v ; node worth materializing iff n_v >= 2
-      n_v=  4: cascade beats flat once shared KV >=    37.1 MB/layer =    36251 tokens
-      n_v= 16: cascade beats flat once shared KV >=     6.9 MB/layer =     6716 tokens
-      n_v= 64: cascade beats flat once shared KV >=     1.6 MB/layer =     1577 tokens
+  fixed extra cost of a cascade plan (2 more kernels + merge): 11.2 us; merge cost 0.000 us per state
+  GQA4 (4096 bytes of KV per token)
+    node up to 25 MB: gain(v) = (0.1176 * n_v -0.1403) us per MB of node KV - 0.000 us * n_v ; slope positive iff n_v >= 2
+    node above 25 MB: gain(v) = (0.0820 * n_v -0.1046) us per MB of node KV - 0.000 us * n_v ; slope positive iff n_v >= 2
+      n_v=  4: gain >= fixed cost once L_v >=   12224 tokens =   50.1 MB of node KV =  150.2 MB of redundant reads per layer
+      n_v= 16: gain >= fixed cost once L_v >=    1568 tokens =    6.4 MB of node KV =   96.3 MB of redundant reads per layer
+      n_v= 64: gain >= fixed cost once L_v >=     384 tokens =    1.6 MB of node KV =   99.1 MB of redundant reads per layer
+  MHA (16384 bytes of KV per token)
+    node up to 25 MB: gain(v) = (0.1231 * n_v -0.1403) us per MB of node KV - 0.000 us * n_v ; slope positive iff n_v >= 2
+    node above 25 MB: gain(v) = (0.0875 * n_v -0.1046) us per MB of node KV - 0.000 us * n_v ; slope positive iff n_v >= 2
+      n_v=  4: gain >= fixed cost once L_v >=    2784 tokens =   45.6 MB of node KV =  136.8 MB of redundant reads per layer
+      n_v= 16: gain >= fixed cost once L_v >=     384 tokens =    6.3 MB of node KV =   94.4 MB of redundant reads per layer
+      n_v= 64: gain >= fixed cost once L_v >=      96 tokens =    1.6 MB of node KV =   99.1 MB of redundant reads per layer
+  GQA8 (1024 bytes of KV per token)
+    node up to 25 MB: gain(v) = (0.1103 * n_v -0.1403) us per MB of node KV - 0.000 us * n_v ; slope positive iff n_v >= 2
+    node above 25 MB: gain(v) = (0.0747 * n_v -0.1046) us per MB of node KV - 0.000 us * n_v ; slope positive iff n_v >= 2
+      n_v=  4: gain >= fixed cost once L_v >=   56224 tokens =   57.6 MB of node KV =  172.7 MB of redundant reads per layer
+      n_v= 16: gain >= fixed cost once L_v >=    6720 tokens =    6.9 MB of node KV =  103.2 MB of redundant reads per layer
+      n_v= 64: gain >= fixed cost once L_v >=    1584 tokens =    1.6 MB of node KV =  102.2 MB of redundant reads per layer
 --- remainder kernel tc
-  fixed extra cost of a cascade plan (2 more kernels + merge): 12.1 us
-  GQA4: gain(v) = (0.0688 * n_v -0.1432) us per MB of node KV -0.000 us * n_v ; node worth materializing iff n_v >= 3
-      n_v=  4: cascade beats flat once shared KV >=    91.8 MB/layer =    22415 tokens
-      n_v= 16: cascade beats flat once shared KV >=    12.7 MB/layer =     3092 tokens
-      n_v= 64: cascade beats flat once shared KV >=     2.8 MB/layer =      695 tokens
-  MHA: gain(v) = (0.0757 * n_v -0.1432) us per MB of node KV -0.000 us * n_v ; node worth materializing iff n_v >= 2
-      n_v=  4: cascade beats flat once shared KV >=    75.9 MB/layer =     4635 tokens
-      n_v= 16: cascade beats flat once shared KV >=    11.4 MB/layer =      693 tokens
-      n_v= 64: cascade beats flat once shared KV >=     2.6 MB/layer =      157 tokens
-  GQA8: gain(v) = (0.0596 * n_v -0.1432) us per MB of node KV -0.000 us * n_v ; node worth materializing iff n_v >= 3
-      n_v=  4: cascade beats flat once shared KV >=   127.3 MB/layer =   124290 tokens
-      n_v= 16: cascade beats flat once shared KV >=    15.0 MB/layer =    14613 tokens
-      n_v= 64: cascade beats flat once shared KV >=     3.3 MB/layer =     3226 tokens
+  fixed extra cost of a cascade plan (2 more kernels + merge): 12.1 us; merge cost 0.000 us per state
+  GQA4 (4096 bytes of KV per token)
+    node up to 25 MB: gain(v) = (0.0688 * n_v -0.1432) us per MB of node KV - 0.000 us * n_v ; slope positive iff n_v >= 3
+    node above 25 MB: gain(v) = (0.0839 * n_v -0.1583) us per MB of node KV - 0.000 us * n_v ; slope positive iff n_v >= 2
+      n_v=  4: gain >= fixed cost once L_v >=   16704 tokens =   68.4 MB of node KV =  205.3 MB of redundant reads per layer
+      n_v= 16: gain >= fixed cost once L_v >=    3104 tokens =   12.7 MB of node KV =  190.7 MB of redundant reads per layer
+      n_v= 64: gain >= fixed cost once L_v >=     704 tokens =    2.9 MB of node KV =  181.7 MB of redundant reads per layer
+  MHA (16384 bytes of KV per token)
+    node up to 25 MB: gain(v) = (0.0757 * n_v -0.1432) us per MB of node KV - 0.000 us * n_v ; slope positive iff n_v >= 2
+    node above 25 MB: gain(v) = (0.0908 * n_v -0.1583) us per MB of node KV - 0.000 us * n_v ; slope positive iff n_v >= 2
+      n_v=  4: gain >= fixed cost once L_v >=    3616 tokens =   59.2 MB of node KV =  177.7 MB of redundant reads per layer
+      n_v= 16: gain >= fixed cost once L_v >=     704 tokens =   11.5 MB of node KV =  173.0 MB of redundant reads per layer
+      n_v= 64: gain >= fixed cost once L_v >=     160 tokens =    2.6 MB of node KV =  165.2 MB of redundant reads per layer
+  GQA8 (1024 bytes of KV per token)
+    node up to 25 MB: gain(v) = (0.0596 * n_v -0.1432) us per MB of node KV - 0.000 us * n_v ; slope positive iff n_v >= 3
+    node above 25 MB: gain(v) = (0.0747 * n_v -0.1583) us per MB of node KV - 0.000 us * n_v ; slope positive iff n_v >= 3
+      n_v=  4: gain >= fixed cost once L_v >=   84240 tokens =   86.3 MB of node KV =  258.8 MB of redundant reads per layer
+      n_v= 16: gain >= fixed cost once L_v >=   14624 tokens =   15.0 MB of node KV =  224.6 MB of redundant reads per layer
+      n_v= 64: gain >= fixed cost once L_v >=    3232 tokens =    3.3 MB of node KV =  208.5 MB of redundant reads per layer
