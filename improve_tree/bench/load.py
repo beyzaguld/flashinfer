@@ -10,7 +10,7 @@ import numpy as np
 from transformers import AutoTokenizer
 
 STREAM_CHARS = 24_000_000
-LOCAL_ARGS = {"host", "port", "model", "dataset", "token_cache", "output"}
+LOCAL_ARGS = {"host", "port", "model", "dataset", "token_cache", "output", "texts"}
 
 
 def token_stream(args):
@@ -155,18 +155,19 @@ async def run_requests(client, args, requests):
 
         async def submit(request, at):
             await asyncio.sleep(max(0, begin + at - time.perf_counter()))
-            await client.generate(*request, args.samples)
+            return await client.generate(*request, args.samples)
 
-        await asyncio.gather(*map(submit, requests, np.cumsum(gaps)))
-        return
+        return await asyncio.gather(*map(submit, requests, np.cumsum(gaps)))
 
-    queue = iter(requests)
+    queue = iter(enumerate(requests))
+    texts = [None] * len(requests)
 
     async def worker():
-        for request in queue:
-            await client.generate(*request, args.samples)
+        for i, request in queue:
+            texts[i] = await client.generate(*request, args.samples)
 
     await asyncio.gather(*[worker() for _ in range(args.concurrency)])
+    return texts
 
 
 async def run_agents(client, args, prefixes, sessions, tokenizer):
@@ -239,7 +240,7 @@ async def main(args):
         if args.workload == "agents":
             await run_agents(client, args, prefixes, work, tokenizer)
         else:
-            await run_requests(client, args, work)
+            texts = await run_requests(client, args, work)
         duration = time.perf_counter() - begin
     rows = args.concurrency * getattr(args, "samples", 1)
     summary = summarize(client.records, duration, rows, client.last_session)
@@ -249,6 +250,9 @@ async def main(args):
     if args.output:
         with open(args.output, "a") as f:
             f.write(json.dumps(record) + "\n")
+    if getattr(args, "texts", ""):
+        with open(args.texts, "w") as f:
+            json.dump(texts, f)
 
 
 def parse_args():
@@ -269,6 +273,7 @@ def parse_args():
     workloads = parser.add_subparsers(dest="workload", required=True)
 
     requests = workloads.add_parser("requests", parents=[common])
+    requests.add_argument("--texts", default="")
     requests.add_argument("--num", type=int, default=160)
     requests.add_argument("--concurrency", type=int, default=64)
     requests.add_argument("--rate", type=float, default=0.0)
