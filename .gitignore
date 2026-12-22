@@ -2,9 +2,9 @@ __pycache__/
 *.pyc
 .DS_Store
 improve_tree/build/
-report/*.aux
-report/*.log
-report/*.out
-report_final/*.aux
-report_final/*.log
-report_final/*.out
+draft_report/*.aux
+draft_report/*.log
+draft_report/*.out
+final_report/*.aux
+final_report/*.log
+final_report/*.out

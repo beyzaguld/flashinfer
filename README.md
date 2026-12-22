@@ -1,8 +1,26 @@
-# CS58010 Group 2: FlashInfer reproduction on MareNostrum 5
+# CS58010 Group 2: Reproducing and Extending FlashInfer
+
+We reproduce the kernel and serving results of FlashInfer (MLSys 2025) on MareNostrum 5 and improve on them in two ways: a
+low-overhead launch path with adaptive kernel dispatch, and composable attention for shared prefixes, up to tree attention
+inside SGLang. This repository holds the code, the raw results and the reports.
+
+* Final report: [`final_report/CS58010_Group2_Final_Report.pdf`](final_report/CS58010_Group2_Final_Report.pdf)
+* Draft report: [`draft_report/CS58010_Group2_Draft_Report.pdf`](draft_report/CS58010_Group2_Draft_Report.pdf)
+* Use of AI: [`ai_usage_summary/CS58010_Group2_AI_Usage_Summary.pdf`](ai_usage_summary/CS58010_Group2_AI_Usage_Summary.pdf)
 
 Cluster location (shared group space): `/gpfs/projects/etur76/flashinfer-repro`
-This repository holds the code, results and report of the project. The final report is
-[`report_final/CS58010_Group2_Final_Report.pdf`](report_final/CS58010_Group2_Final_Report.pdf).
+
+## Main results
+
+| Part | Result |
+|---|---|
+| Experiment 1, kernels (paper Fig. 8) | FlashInfer is 1.09-1.36x faster than FlashAttention-2/3 on skewed batches (paper: 1.09-1.49x); no gain on constant and uniform lengths |
+| Experiment 2, serving (paper Fig. 7) | median inter-token latency 1.38x (ShareGPT) and 1.57x (Variable) better than SGLang's Triton backend (paper: 1.61x and 3.25x); 0.90-1.05x once a CUDA-graph sizing artifact of the Triton backend is removed |
+| Improvement 1a, FastRun | launch cost per decode call from 184-232 µs to about 15 µs, bit-identical outputs |
+| Improvement 1b, dispatcher | held-out workloads with CUDA graphs: 1.4-3.5% faster than a static rule, 7-21% faster than the kernel SGLang 0.3.4 uses |
+| Improvement 2a, fused cascade | 1.07-1.24x over FlashInfer's cascade wrapper with the FA2 template forced (GQA-4, depth 1-4) |
+| Improvement 2b, plan selector | 1.08x (GQA-4) and 1.26x (MHA) over flat decode on held-out agent traces |
+| Improvement 2c, tree attention in SGLang | 8K shared prefix, 128 requests: 2.49x the throughput of stock SGLang (1.47x of it from FlashInfer's tensor-core decode) and 1.55x that of the same build without the tree |
 
 ## Environment
 
@@ -78,15 +96,20 @@ Setup: download the wheels in `exp2/scripts/sglang_wheel_urls.txt` to `wheels_sg
 run `sbatch exp2/scripts/setup_sglang.sbatch`. Experiment: `bash exp2/scripts/submit_main.sh`, then
 `sbatch exp2/scripts/analyze.sbatch`.
 
-## Improvements
+## Improvement 1: low-overhead launch path and adaptive dispatch
 
-* **Low-overhead launch path and adaptive dispatch** (`improve_adaptive/`): `FastRun` removes FlashInfer 0.2's
-  per-call host overhead; a per-batch dispatcher picks the attention kernel. See `results/adaptive/ADAPTIVE_SUMMARY.md`.
-* **Composable formats for agent workloads** (`agent_workload/`): shared-prefix tree workloads, a fused cascade
-  attention path and a cost-model plan selector. See `results/agent/AGENT_SUMMARY.md`.
-* **Tree attention in SGLang** (`improve_tree/`): the server integration of the composable-format work. A whole prefix
-  tree runs in one launch of FlashInfer's paged prefill kernel, with mixed prefill/decode steps and incremental
-  matching of waiting requests against the prefix cache.
+Code in `improve_adaptive/`. `FastRun` (1a) removes FlashInfer 0.2's per-call host overhead, and a per-batch dispatcher (1b)
+picks the attention kernel from the sequence lengths. Results, analysis and the commands to reproduce them (Sec. 8) are in
+`results/adaptive/ADAPTIVE_SUMMARY.md`.
+
+## Improvement 2: composable attention for shared prefixes
+
+* **2a, 2b: fused cascade and plan selector** (`agent_workload/`): shared-prefix tree workloads, a cascade that runs all
+  shared tree nodes in one launch, and a cost model that decides when sharing pays off. Results, analysis and commands
+  (Sec. 5) are in `results/agent/AGENT_SUMMARY.md`.
+* **2c: tree attention in SGLang** (`improve_tree/`): the server integration. A whole prefix tree runs in one launch of
+  FlashInfer's paged prefill kernel, with mixed prefill/decode steps and incremental matching of waiting requests against
+  the prefix cache. Results are in `results/tree/` and in Sec. VII-G and Appendix D of the final report.
 
 ### Running tree attention
 
@@ -107,10 +130,18 @@ The arguments are the build (`stock`, `flat`, `flat-mixed`, `tree-decode`, `tree
 levels, the flat build on CUDA cores (`TENSOR_CORE_GROUP_SIZE = 64`) and a 70B-shaped model. `output_agreement.csv` is
 written by `improve_tree/bench/compare_outputs.py <folder>` from the texts of the `outputs` sweep.
 
-## Figures of the report
+The tests run in a GPU job after `source exp2/scripts/env_sglang.sh`:
 
 ```bash
-python analysis/plot_report.py --out report_final/figures
+PYTHONPATH=improve_tree/build python improve_tree/tests/test_tree_extend.py
+PYTHONPATH=improve_tree/build python improve_tree/tests/test_one_launch.py
+PYTHONPATH=improve_tree/build python improve_tree/tests/test_queue_match.py
+```
+
+## Figures of the final report
+
+```bash
+python analysis/plot_report.py --out final_report/figures
 ```
 
 ## Repository layout
@@ -118,14 +149,16 @@ python analysis/plot_report.py --out report_final/figures
 | Path | Content |
 |---|---|
 | `scripts/` | offline environment setup, FA3 build, Exp1 job |
-| `bench/`, `analysis/` | Experiment 1 benchmarks and plots |
+| `bench/`, `analysis/` | Experiment 1 benchmarks and plots, figures of the final report |
 | `exp2/` | Experiment 2: SGLang environment, serving benchmark, analysis |
 | `improve_adaptive/` | Improvement 1: FastRun and adaptive dispatcher |
-| `agent_workload/` | Improvement 2: agent workloads, fused cascade and plan selector |
-| `improve_tree/` | Improvement 2, server integration: tree attention in SGLang |
+| `agent_workload/` | Improvement 2a, 2b: agent workloads, fused cascade and plan selector |
+| `improve_tree/` | Improvement 2c: tree attention in SGLang |
 | `results/` | all results, figures and per-part summaries |
-| `report_final/` | final report: LaTeX sources and compiled PDF |
-| `report/` | draft report |
+| `final_report/` | final report: LaTeX sources and compiled PDF |
+| `draft_report/` | draft report of 18 December (`CS58010_Group2_Draft_Report.pdf`); LaTeX sources and PDF (`main.pdf`) of the version before it |
+| `ai_usage_summary/` | how AI was used in the project |
+| `paper.pdf` | the FlashInfer paper |
 
 Model weights, datasets, Python environments and wheels are not included (they are on the cluster).
 
@@ -135,4 +168,4 @@ Model weights, datasets, Python environments and wheels are not included (they a
 |---|---|---|
 | Beyzagül Demir | environment including the SGLang setup, Experiment 1, Improvement 1 | `scripts/`, `bench/`, `analysis/`, `improve_adaptive/`, SGLang setup in `exp2/scripts/` |
 | Çağrı Altınüzengi | SGLang serving benchmarks, Experiment 2 | `exp2/` |
-| Deniz Elbek | Improvement 2 and its SGLang integration | `agent_workload/`, `improve_tree/` |
+| Deniz Elbek | Improvement 2, including the SGLang integration | `agent_workload/`, `improve_tree/` |

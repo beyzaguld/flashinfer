@@ -331,7 +331,7 @@ def server(out):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--out", default="report_final/figures")
+    parser.add_argument("--out", default="final_report/figures")
     out = parser.parse_args().out
     os.makedirs(out, exist_ok=True)
     kernels(out)

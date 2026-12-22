@@ -1,0 +1,58 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=2cm]{geometry}
+\usepackage{booktabs,array,microtype,enumitem,parskip}
+\usepackage{lmodern}
+\usepackage[hidelinks]{hyperref}
+\setlist{nosep,leftmargin=*}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\begin{document}
+\begin{center}
+{\Large\bfseries Summary of AI Use}\\[4pt]
+CS58010 Scalable Learning Systems, Group 2\\
+Beyzag\"ul Demir, \c{C}a\u{g}r\i{} Alt\i{}n\"uzengi, Deniz Elbek\\
+Project: \emph{Reproducing and Extending FlashInfer}
+\end{center}
+
+\section*{In short}
+\begin{itemize}
+  \item The ideas for the improvements came from the group members. The exception is the server integration (Improvement~2c), whose ideas came out of AI research sessions under the guidance and direction of Deniz Elbek.
+  \item Most of the code was generated with AI coding assistants under the direction of the member responsible for each part.
+  \item AI was used to polish the draft report and the final report. It also wrote the first version of the section on Improvement~2c.
+  \item All our results in the report are measurements from our own runs on MareNostrum~5. The raw results are in the repository.
+\end{itemize}
+
+\section*{Use of AI per part}
+\begin{center}
+\small
+\begin{tabular}{L{4.1cm} L{2.4cm} L{4.1cm} L{4.1cm}}
+\toprule
+Part & Responsible & Origin of the ideas & Role of AI\\
+\midrule
+Environment, Experiment~1 (kernels) & Beyzag\"ul Demir & Paper; group members & Most of the implementation\\
+\addlinespace
+Experiment~2 (serving) & \c{C}a\u{g}r\i{} Alt\i{}n\"uzengi & Paper; group members & Most of the implementation\\
+\addlinespace
+Improvement~1 (launch path, dispatcher) & Beyzag\"ul Demir & Group members & Most of the implementation\\
+\addlinespace
+Improvements~2a, 2b (agent workloads, fused cascade, selector) & Deniz Elbek & Group members & Most of the implementation\\
+\addlinespace
+Improvement~2c (tree attention in SGLang) & Deniz Elbek & AI research sessions, guided and directed by Deniz Elbek & Literature search, design, implementation, tests, experiments and analysis\\
+\addlinespace
+Draft report & All & Group members & Language and structure\\
+\addlinespace
+Final report & All & Group members & First version of Sec.~VII-G, corrections, figures, language and layout\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section*{How AI output was checked}
+\begin{itemize}
+  \item Attention kernels were compared with an fp32 reference or with an existing kernel. The server integration has unit tests, and its outputs were compared with those of the server without tree attention.
+  \item Main results are averages over several seeds. Exceptions, such as single-seed runs, are marked in the report.
+  \item Before submission, the numbers in the report were recomputed from the raw result files, again with AI assistance. This check found errors in the draft, which the final report corrects. Examples are the description of SGLang's default decode kernel, the cause of the server crashes, and which part of a speedup belongs to which change.
+\end{itemize}
+
+The group members take responsibility for the content of the report and the code.
+\end{document}
