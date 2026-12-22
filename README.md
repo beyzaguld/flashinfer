@@ -133,6 +133,6 @@ Model weights, datasets, Python environments and wheels are not included (they a
 
 | Member | Work | Folders |
 |---|---|---|
-| Beyzagül Demir | environment, Experiment 1, Improvement 1 | `scripts/`, `bench/`, `analysis/`, `improve_adaptive/` |
+| Beyzagül Demir | environment including the SGLang setup, Experiment 1, Improvement 1 | `scripts/`, `bench/`, `analysis/`, `improve_adaptive/`, SGLang setup in `exp2/scripts/` |
 | Çağrı Altınüzengi | SGLang serving benchmarks, Experiment 2 | `exp2/` |
 | Deniz Elbek | Improvement 2 and its SGLang integration | `agent_workload/`, `improve_tree/` |
