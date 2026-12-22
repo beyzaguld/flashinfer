@@ -1,0 +1,776 @@
+--- a/sglang/bench_latency.py
++++ b/sglang/bench_latency.py
+@@ -490,6 +490,9 @@
+ 
+ 
+ def main(server_args, bench_args):
++    assert (
++        not server_args.enable_tree_attention
++    ), "bench_latency does not support tree attention"
+     _set_envs_and_config(server_args)
+ 
+     if server_args.model_path:
+--- a/sglang/srt/layers/attention/__init__.py
++++ b/sglang/srt/layers/attention/__init__.py
+@@ -9,6 +9,8 @@
+ class AttentionBackend(ABC):
+     """The base class of attention backends"""
+ 
++    supports_tree = False
++
+     @abstractmethod
+     def init_forward_metadata(self, forward_batch: ForwardBatch):
+         """Init the metadata for a forward pass."""
+--- a/sglang/srt/layers/attention/flashinfer_backend.py
++++ b/sglang/srt/layers/attention/flashinfer_backend.py
+@@ -10,6 +10,7 @@
+ from enum import Enum, auto
+ from typing import TYPE_CHECKING
+ 
++import numpy as np
+ import torch
+ import torch.nn as nn
+ import triton
+@@ -30,9 +31,30 @@
+         BatchPrefillWithRaggedKVCacheWrapper,
+     )
+     from flashinfer.cascade import merge_state
+-    from flashinfer.decode import _grouped_size_compiled_for_decode_kernels
++    from flashinfer.prefill import get_batch_prefill_module
+ 
++    from sglang.srt.layers.attention.one_launch import (
++        LaunchWorkspace,
++        OneLaunch,
++        saves_reads,
++    )
++    from sglang.srt.layers.attention.tree_extend import (
++        SHARED_TILE,
++        UNSHARED_TILE,
++        TreeExtend,
++    )
+ 
++TREE_WORKSPACE_BYTES = 128 * 2**20
++TENSOR_CORE_GROUP_SIZE = 3
++
++
++def decode_workspace_bytes(rows: int, num_heads: int, num_kv_heads: int, head_dim: int):
++    group_size = num_heads // num_kv_heads
++    tile = 16 if group_size <= 16 else 64 if group_size <= 64 else 128
++    num_tiles = -(-rows * group_size // tile) + rows - 1
++    return num_tiles * tile * num_heads * (2 * head_dim + 4) + 16
++
++
+ class WrapperDispatch(Enum):
+     SLIDING_WINDOW = auto()
+     CROSS_ATTENTION = auto()
+@@ -45,13 +67,11 @@
+         super().__init__()
+ 
+         # Parse constants
+-        if not _grouped_size_compiled_for_decode_kernels(
+-            model_runner.model_config.num_attention_heads // model_runner.tp_size,
+-            model_runner.model_config.get_num_kv_heads(model_runner.tp_size),
+-        ):
+-            self.decode_use_tensor_cores = True
+-        else:
+-            self.decode_use_tensor_cores = False
++        num_heads = model_runner.model_config.num_attention_heads // model_runner.tp_size
++        num_kv_heads = model_runner.model_config.get_num_kv_heads(model_runner.tp_size)
++        self.decode_use_tensor_cores = (
++            num_heads // num_kv_heads >= TENSOR_CORE_GROUP_SIZE
++        )
+         self.max_context_len = model_runner.model_config.context_len
+ 
+         assert not (
+@@ -70,8 +90,17 @@
+             self.dispatch_reason = None
+ 
+         # Allocate buffers
++        graph_bs = min(
++            model_runner.req_to_token_pool.size,
++            model_runner.server_args.cuda_graph_max_bs,
++        )
+         self.workspace_buffer = torch.empty(
+-            global_config.flashinfer_workspace_size,
++            max(
++                int(global_config.flashinfer_workspace_size),
++                decode_workspace_bytes(
++                    graph_bs, num_heads, num_kv_heads, model_runner.model_config.head_dim
++                ),
++            ),
+             dtype=torch.uint8,
+             device=model_runner.device,
+         )
+@@ -102,7 +131,9 @@
+         self.decode_wrappers = []
+         for _ in range(self.num_wrappers):
+             self.prefill_wrappers_paged.append(
+-                BatchPrefillWithPagedKVCacheWrapper(self.workspace_buffer, "NHD")
++                BatchPrefillWithPagedKVCacheWrapper(
++                    self.workspace_buffer, "NHD", backend="fa2"
++                )
+             )
+             self.decode_wrappers.append(
+                 BatchDecodeWithPagedKVCacheWrapper(
+@@ -121,14 +152,94 @@
+         # Other metadata
+         self.forward_metadata = None
+         self.cuda_graph_metadata = {}
++
++        self.tree_launches = {}
++        self.active_launch = None
++        self.extending = False
++        self.tree_decoding = False
++        if model_runner.server_args.enable_tree_attention:
++            self.init_tree_attention(model_runner, num_heads, num_kv_heads)
++
++    def init_tree_attention(self, model_runner, num_heads: int, num_kv_heads: int):
++        head_dim = model_runner.model_config.head_dim
++        layers = [
++            m for m in model_runner.model.modules() if type(m).__name__ == "RadixAttention"
++        ]
++        req_to_token = model_runner.req_to_token_pool.req_to_token
++        supported = (
++            self.num_wrappers == 1
++            and head_dim in (64, 128, 256)
++            and num_heads // num_kv_heads <= UNSHARED_TILE
++            and req_to_token.numel() < 2**31
++            and all(
++                not layer.logit_cap and abs(layer.scaling - head_dim**-0.5) < 1e-6
++                for layer in layers
++            )
++        )
++        if not supported:
++            return
++        module = get_batch_prefill_module(
++            model_runner.dtype,
++            model_runner.kv_cache_dtype,
++            model_runner.dtype,
++            torch.int32,
++            head_dim,
++            0,
++            False,
++            False,
++            False,
++        )
++        shape = (num_heads, num_kv_heads, head_dim)
++        self.supports_tree = True
++        self.tree_rows = SHARED_TILE // (num_heads // num_kv_heads)
++        self.tree_workspace = LaunchWorkspace(TREE_WORKSPACE_BYTES, model_runner.device)
++        self.make_launch = lambda bs: OneLaunch(
++            module, bs, *shape, req_to_token, self.tree_workspace, SHARED_TILE
++        )
++        self.tree_extend = TreeExtend(
++            module,
++            *shape,
++            model_runner.dtype,
++            model_runner.kv_cache_dtype,
++            req_to_token,
++            self.workspace_buffer,
++            LaunchWorkspace(TREE_WORKSPACE_BYTES, model_runner.device),
++        )
+ 
++    def tree_pays(self, info) -> bool:
++        return (
++            self.supports_tree
++            and info is not None
++            and saves_reads(info.plan.nodes, info.lens.sum(), self.tree_rows)
++        )
++
++    def init_tree_capture_cuda_graph(self, bs: int):
++        launch = self.make_launch(bs)
++        launch.plan([], np.ones(bs), np.zeros(bs))
++        self.tree_launches[bs] = self.active_launch = launch
++
++    def init_tree_replay_cuda_graph(self, bs: int, plan, lens, row_start):
++        self.tree_launches[bs].step(plan, lens, row_start)
++
+     def init_forward_metadata(self, forward_batch: ForwardBatch):
+-        if forward_batch.forward_mode.is_decode():
++        info = forward_batch.tree_info
++        decoding = forward_batch.forward_mode.is_decode()
++        self.tree_decoding = decoding and self.tree_pays(info)
++        self.extending = not decoding and self.supports_tree and info is not None
++        if self.tree_decoding:
++            self.tree_extend.plan_decode(info)
++            return
++
++        if decoding:
+             self.indices_updater_decode.update(
+                 forward_batch.req_pool_indices,
+                 forward_batch.seq_lens,
+             )
+             self.forward_metadata = (self.decode_wrappers,)
++            return
++
++        if self.extending:
++            self.tree_extend.plan(info)
+         else:
+             prefix_lens = forward_batch.extend_prefix_lens
+ 
+@@ -193,9 +304,20 @@
+         )
+ 
+     def get_cuda_graph_seq_len_fill_value(self):
+-        return 0
++        return 1 if self.decode_use_tensor_cores else 0
+ 
+     def forward_extend(self, q, k, v, layer: nn.Module, forward_batch: ForwardBatch):
++        if self.extending:
++            pool = forward_batch.token_to_kv_pool
++            pool.set_kv_buffer(layer.layer_id, forward_batch.out_cache_loc, k, v)
++            o = self.tree_extend.run(
++                q.contiguous().view(-1, layer.tp_q_head_num, layer.head_dim),
++                k.contiguous().view(-1, layer.tp_k_head_num, layer.head_dim),
++                v.contiguous().view(-1, layer.tp_v_head_num, layer.head_dim),
++                pool.get_kv_buffer(layer.layer_id),
++            )
++            return o.view(-1, layer.tp_q_head_num * layer.head_dim)
++
+         prefill_wrapper_paged = self.prefill_wrappers_paged[
+             self._get_wrapper_idx(layer)
+         ]
+@@ -246,14 +368,24 @@
+         return o.view(-1, layer.tp_q_head_num * layer.head_dim)
+ 
+     def forward_decode(self, q, k, v, layer: nn.Module, forward_batch: ForwardBatch):
+-        decode_wrapper = self.forward_metadata[0][self._get_wrapper_idx(layer)]
+-
+         if k is not None:
+             assert v is not None
+             forward_batch.token_to_kv_pool.set_kv_buffer(
+                 layer.layer_id, forward_batch.out_cache_loc, k, v
++            )
++
++        if self.tree_decoding or self.active_launch is not None:
++            if self.tree_decoding:
++                run_tree = self.tree_extend.run_decode
++            else:
++                run_tree = self.active_launch.run
++            o = run_tree(
++                q.contiguous().view(-1, layer.tp_q_head_num, layer.head_dim),
++                forward_batch.token_to_kv_pool.get_kv_buffer(layer.layer_id),
+             )
++            return o.view(-1, layer.tp_q_head_num * layer.head_dim)
+ 
++        decode_wrapper = self.forward_metadata[0][self._get_wrapper_idx(layer)]
+         o = decode_wrapper.forward(
+             q.contiguous().view(-1, layer.tp_q_head_num, layer.head_dim),
+             forward_batch.token_to_kv_pool.get_kv_buffer(layer.layer_id),
+--- a/sglang/srt/managers/schedule_batch.py
++++ b/sglang/srt/managers/schedule_batch.py
+@@ -39,6 +39,7 @@
+ from sglang.srt.mem_cache.base_prefix_cache import BasePrefixCache
+ from sglang.srt.mem_cache.chunk_cache import ChunkCache
+ from sglang.srt.mem_cache.memory_pool import BaseTokenToKVPool, ReqToTokenPool
++from sglang.srt.mem_cache.tree_plan import DecodeInfo, ExtendInfo, TreePlan
+ from sglang.srt.model_executor.forward_batch_info import ForwardMode
+ from sglang.srt.sampling.sampling_batch_info import SamplingBatchInfo
+ from sglang.srt.sampling.sampling_params import SamplingParams
+@@ -54,6 +55,7 @@
+     "disable_mla": ServerArgs.disable_mla,
+     "torchao_config": ServerArgs.torchao_config,
+     "disable_nan_detection": ServerArgs.disable_nan_detection,
++    "enable_tree_attention": ServerArgs.enable_tree_attention,
+ }
+ 
+ 
+@@ -279,8 +281,12 @@
+                 self.read_offset - INIT_INCREMENTAL_DETOKENIZATION_OFFSET, 0
+             )
+ 
+-        all_ids = self.origin_input_ids_unpadded + self.output_ids
+-        return all_ids[self.surr_offset :], self.read_offset - self.surr_offset
++        num_prompt = len(self.origin_input_ids_unpadded)
++        if self.surr_offset < num_prompt:
++            ids = self.origin_input_ids_unpadded[self.surr_offset :] + self.output_ids
++        else:
++            ids = self.output_ids[self.surr_offset - num_prompt :]
++        return ids, self.read_offset - self.surr_offset
+ 
+     def get_next_inc_detokenization(self):
+         if self.tokenizer is None:
+@@ -440,6 +446,9 @@
+     # Has regex
+     has_regex: bool = False
+ 
++    tree_key: Optional[Tuple[List[Req], List[int]]] = None
++    tree_plan: Optional[TreePlan] = None
++
+     @classmethod
+     def init_new(cls, reqs, req_to_token_pool, token_to_kv_pool, tree_cache):
+         return_logprob = any(req.return_logprob for req in reqs)
+@@ -563,7 +572,8 @@
+         running_bs = running_batch.batch_size()
+ 
+         for req in running_batch.reqs:
+-            req.fill_ids = req.origin_input_ids + req.output_ids
++            if req.return_logprob:
++                req.fill_ids = req.origin_input_ids + req.output_ids
+             req.extend_input_len = 1
+ 
+         input_ids = torch.cat([self.input_ids, running_batch.input_ids])
+@@ -705,7 +715,7 @@
+ 
+                     # Current ids, for cache and revert
+                     cur_all_ids = tuple(req.origin_input_ids + req.output_ids)[:-1]
+-                    cur_output_ids = req.output_ids
++                    cur_output_ids = list(req.output_ids)
+ 
+                     req.output_ids.extend(suffix_ids)
+                     decode_res, new_text = req.get_next_inc_detokenization()
+@@ -830,6 +840,19 @@
+         self.return_logprob = self.return_logprob or other.return_logprob
+         self.has_stream = self.has_stream or other.has_stream
+         self.has_regex = self.has_regex or other.has_regex
++
++    def get_tree_info(self):
++        slots = [r.req_pool_idx for r in self.reqs]
++        if not self.forward_mode.is_decode():
++            num_decode = len(self.decoding_reqs) if self.forward_mode.is_mixed() else 0
++            return ExtendInfo(
++                self.reqs, self.prefix_lens, self.extend_lens, slots, num_decode
++            )
++        if self.tree_key != (self.reqs, slots):
++            self.tree_key = (list(self.reqs), slots)
++            self.tree_plan = TreePlan(self.reqs)
++        lens = [len(r.origin_input_ids) + len(r.output_ids) for r in self.reqs]
++        return DecodeInfo(self.tree_plan, lens, slots)
+ 
+     def get_model_worker_batch(self):
+         if self.forward_mode.is_decode():
+@@ -869,6 +892,11 @@
+             image_inputs=image_inputs,
+             lora_paths=lora_paths,
+             sampling_info=self.sampling_info,
++            tree_info=(
++                self.get_tree_info()
++                if global_server_args_dict["enable_tree_attention"]
++                else None
++            ),
+         )
+ 
+     def copy(self):
+@@ -920,6 +948,8 @@
+     # Sampling info
+     sampling_info: SamplingBatchInfo
+ 
++    tree_info: Optional[Union[DecodeInfo, ExtendInfo]] = None
++
+     def copy(self):
+         return ModelWorkerBatch(
+             bid=self.bid,
+--- a/sglang/srt/managers/scheduler.py
++++ b/sglang/srt/managers/scheduler.py
+@@ -666,6 +666,16 @@
+ 
+         # Mixed-style chunked prefill
+         if self.is_mixed_chunk and self.running_batch is not None:
++            self.running_batch.filter_batch()
++            if len(self.running_batch.reqs) != running_bs:
++                self.batch_is_full = False
++            if self.running_batch.is_empty():
++                self.running_batch = None
++        if (
++            self.is_mixed_chunk
++            and self.running_batch is not None
++            and self.running_batch.check_decode_mem()
++        ):
+             self.running_batch.prepare_for_decode()
+             new_batch.mix_with_running(self.running_batch)
+             new_batch.decoding_reqs = self.running_batch.reqs
+--- a/sglang/srt/mem_cache/memory_pool.py
++++ b/sglang/srt/mem_cache/memory_pool.py
+@@ -30,7 +30,7 @@
+         self.size = size
+         self.max_context_len = max_context_len
+         self.device = device
+-        self.req_to_token = torch.empty(
++        self.req_to_token = torch.zeros(
+             (size, max_context_len), dtype=torch.int32, device=device
+         )
+         self.free_slots = list(range(size))
+--- a/sglang/srt/mem_cache/radix_cache.py
++++ b/sglang/srt/mem_cache/radix_cache.py
+@@ -47,12 +47,19 @@
+ 
+ 
+ def _key_match(key0: List, key1: List):
+-    i = 0
+-    for k0, k1 in zip(key0, key1):
+-        if k0 != k1:
+-            break
+-        i += 1
+-    return i
++    if type(key0) is not type(key1):
++        key0, key1 = list(key0), list(key1)
++    n = min(len(key0), len(key1))
++    if key0[:n] == key1[:n]:
++        return n
++    lo, hi = 0, n
++    while hi - lo > 1:
++        mid = (lo + hi) // 2
++        if key0[lo:mid] == key1[lo:mid]:
++            lo = mid
++        else:
++            hi = mid
++    return lo
+ 
+ 
+ class RadixCache(BasePrefixCache):
+--- a/sglang/srt/model_executor/cuda_graph_runner.py
++++ b/sglang/srt/model_executor/cuda_graph_runner.py
+@@ -21,6 +21,7 @@
+ from contextlib import contextmanager
+ from typing import TYPE_CHECKING, Callable
+ 
++import numpy as np
+ import torch
+ from vllm.distributed.parallel_state import graph_capture
+ from vllm.model_executor.custom_op import CustomOp
+@@ -100,9 +101,10 @@
+         self.model_runner = model_runner
+         self.graphs = {}
+         self.input_buffers = {}
+-        self.output_buffers = {}
+         self.flashinfer_handlers = {}
+         self.graph_memory_pool = None
++        self.tree_graphs = {}
++        self.tree_uid = None
+         self.use_torch_compile = model_runner.server_args.enable_torch_compile
+         self.disable_padding = model_runner.server_args.disable_cuda_graph_padding
+ 
+@@ -111,10 +113,15 @@
+             self.capture_bs = list(range(1, 32)) + [64, 128]
+         else:
+             self.capture_bs = [1, 2, 4] + [i * 8 for i in range(1, 21)]
++            self.capture_bs += list(range(192, 257, 32)) + list(range(320, 1025, 64))
+ 
+-        self.capture_bs = [
+-            bs for bs in self.capture_bs if bs <= model_runner.req_to_token_pool.size
+-        ]
++        max_bs = min(
++            model_runner.req_to_token_pool.size,
++            model_runner.server_args.cuda_graph_max_bs,
++        )
++        self.capture_bs = [bs for bs in self.capture_bs if bs <= max_bs]
++        if not self.disable_padding and max_bs not in self.capture_bs:
++            self.capture_bs.append(max_bs)
+         self.compile_bs = (
+             [
+                 bs
+@@ -143,6 +150,10 @@
+                 (self.max_bs,), self.seq_len_fill_value, dtype=torch.int32
+             )
+             self.out_cache_loc = torch.zeros((self.max_bs,), dtype=torch.int32)
++            self.next_token_logits = torch.empty(
++                (self.max_bs, model_runner.model_config.vocab_size),
++                dtype=torch.float32,
++            )
+ 
+         # Capture
+         try:
+@@ -172,14 +183,15 @@
+                     bs in self.compile_bs,
+                     self.model_runner.tp_group,
+                 ) as forward:
+-                    (
+-                        graph,
+-                        output_buffers,
+-                    ) = self.capture_one_batch_size(bs, forward)
+-                    self.graphs[bs] = graph
+-                    self.output_buffers[bs] = output_buffers
++                    self.graphs[bs] = self.capture_one_batch_size(bs, forward)
++                    if self.model_runner.attn_backend.supports_tree:
++                        self.tree_graphs[bs] = self.capture_one_batch_size(
++                            bs, forward, tree=True
++                        )
+ 
+-    def capture_one_batch_size(self, bs: int, forward: Callable):
++    def capture_one_batch_size(
++        self, bs: int, forward: Callable, tree: bool = False
++    ):
+         graph = torch.cuda.CUDAGraph()
+         stream = self.stream
+ 
+@@ -190,9 +202,13 @@
+         out_cache_loc = self.out_cache_loc[:bs]
+ 
+         # Attention backend
+-        self.model_runner.attn_backend.init_forward_metadata_capture_cuda_graph(
+-            bs, req_pool_indices, seq_lens
+-        )
++        attn_backend = self.model_runner.attn_backend
++        if tree:
++            attn_backend.init_tree_capture_cuda_graph(bs)
++        else:
++            attn_backend.init_forward_metadata_capture_cuda_graph(
++                bs, req_pool_indices, seq_lens
++            )
+ 
+         # Run and capture
+         def run_once():
+@@ -210,7 +226,8 @@
+                 top_logprobs_nums=[0] * bs,
+                 positions=torch.clamp((seq_lens - 1), min=0).to(torch.int64),
+             )
+-            return forward(input_ids, forward_batch.positions, forward_batch)
++            out = forward(input_ids, forward_batch.positions, forward_batch)
++            self.next_token_logits[:bs].copy_(out.next_token_logits)
+ 
+         for _ in range(2):
+             torch.cuda.synchronize()
+@@ -225,14 +242,41 @@
+         self.model_runner.tp_group.barrier()
+ 
+         with torch.cuda.graph(graph, pool=self.graph_memory_pool, stream=stream):
+-            out = run_once()
++            run_once()
+ 
+         torch.cuda.synchronize()
+         self.model_runner.tp_group.barrier()
+ 
+         self.graph_memory_pool = graph.pool()
+-        return graph, out
++        attn_backend.active_launch = None
++        return graph
++
++    def set_tree_order(self, info, raw_bs: int):
++        order, self.tree_uid = info.plan.order, info.plan.uid
++        pool = self.model_runner.req_to_token_pool.req_to_token
++        self.tree_row_start = info.slots[order] * pool.size(1)
++        self.tree_order = None
++        if (order != np.arange(raw_bs)).any():
++            index = torch.from_numpy(np.stack([order, np.argsort(order)]))
++            self.tree_order, self.tree_inverse = index.to(pool.device, non_blocking=True)
++
++    def replay_tree(self, forward_batch: ForwardBatch, raw_bs: int, bs: int):
++        info = forward_batch.tree_info
++        if self.tree_uid != info.plan.uid:
++            self.set_tree_order(info, raw_bs)
++        for name in ("input_ids", "req_pool_indices", "seq_lens", "out_cache_loc"):
++            source = getattr(forward_batch, name)
++            if self.tree_order is not None:
++                source = source[self.tree_order]
++            getattr(self, name)[:raw_bs].copy_(source)
+ 
++        self.model_runner.attn_backend.init_tree_replay_cuda_graph(
++            bs, info.plan, info.lens[info.plan.order], self.tree_row_start
++        )
++        self.tree_graphs[bs].replay()
++        logits = self.next_token_logits[:raw_bs]
++        return logits if self.tree_order is None else logits[self.tree_inverse]
++
+     def replay(self, forward_batch: ForwardBatch):
+         assert forward_batch.out_cache_loc is not None
+         raw_bs = forward_batch.batch_size
+@@ -244,31 +288,33 @@
+             self.seq_lens.fill_(self.seq_len_fill_value)
+             self.out_cache_loc.zero_()
+ 
+-        # Common inputs
+-        self.input_ids[:raw_bs].copy_(forward_batch.input_ids)
+-        self.req_pool_indices[:raw_bs].copy_(forward_batch.req_pool_indices)
+-        self.seq_lens[:raw_bs].copy_(forward_batch.seq_lens)
+-        self.out_cache_loc[:raw_bs].copy_(forward_batch.out_cache_loc)
++        info = forward_batch.tree_info
++        if self.tree_graphs and self.model_runner.attn_backend.tree_pays(info):
++            next_token_logits = self.replay_tree(forward_batch, raw_bs, bs)
++        else:
++            # Common inputs
++            self.input_ids[:raw_bs].copy_(forward_batch.input_ids)
++            self.req_pool_indices[:raw_bs].copy_(forward_batch.req_pool_indices)
++            self.seq_lens[:raw_bs].copy_(forward_batch.seq_lens)
++            self.out_cache_loc[:raw_bs].copy_(forward_batch.out_cache_loc)
+ 
+-        # Attention backend
+-        self.model_runner.attn_backend.init_forward_metadata_replay_cuda_graph(
+-            bs, self.req_pool_indices, self.seq_lens
+-        )
++            # Attention backend
++            self.model_runner.attn_backend.init_forward_metadata_replay_cuda_graph(
++                bs, self.req_pool_indices, self.seq_lens
++            )
+ 
+-        # Replay
+-        self.graphs[bs].replay()
+-        logits_output = self.output_buffers[bs]
++            # Replay
++            self.graphs[bs].replay()
++            next_token_logits = self.next_token_logits[:raw_bs]
+ 
+-        # Unpad
+-        if bs != raw_bs:
+-            logits_output = LogitsProcessorOutput(
+-                next_token_logits=logits_output.next_token_logits[:raw_bs],
+-                next_token_logprobs=None,
+-                normalized_prompt_logprobs=None,
+-                input_token_logprobs=None,
+-                input_top_logprobs=None,
+-                output_top_logprobs=None,
+-            )
++        logits_output = LogitsProcessorOutput(
++            next_token_logits=next_token_logits,
++            next_token_logprobs=None,
++            normalized_prompt_logprobs=None,
++            input_token_logprobs=None,
++            input_top_logprobs=None,
++            output_top_logprobs=None,
++        )
+ 
+         # Extract logprobs
+         if forward_batch.return_logprob:
+--- a/sglang/srt/model_executor/forward_batch_info.py
++++ b/sglang/srt/model_executor/forward_batch_info.py
+@@ -31,7 +31,7 @@
+ 
+ from dataclasses import dataclass
+ from enum import IntEnum, auto
+-from typing import TYPE_CHECKING, List, Optional
++from typing import TYPE_CHECKING, List, Optional, Union
+ 
+ import numpy as np
+ import torch
+@@ -40,6 +40,7 @@
+     from sglang.srt.layers.attention import AttentionBackend
+     from sglang.srt.managers.schedule_batch import ImageInputs, ModelWorkerBatch
+     from sglang.srt.mem_cache.memory_pool import BaseTokenToKVPool, ReqToTokenPool
++    from sglang.srt.mem_cache.tree_plan import DecodeInfo, ExtendInfo
+     from sglang.srt.model_executor.model_runner import ModelRunner
+     from sglang.srt.sampling.sampling_batch_info import SamplingBatchInfo
+ 
+@@ -112,6 +113,8 @@
+     token_to_kv_pool: BaseTokenToKVPool = None
+     attn_backend: AttentionBackend = None
+ 
++    tree_info: Optional[Union[DecodeInfo, ExtendInfo]] = None
++
+     @classmethod
+     def init_new(
+         cls,
+@@ -131,19 +134,25 @@
+             top_logprobs_nums=batch.top_logprobs_nums,
+             lora_paths=batch.lora_paths,
+             sampling_info=batch.sampling_info,
++            tree_info=batch.tree_info,
+         )
+ 
+         # Init position information
+         if not ret.forward_mode.is_decode():
+-            ret.positions = torch.concat(
+-                [
+-                    torch.arange(prefix_len, prefix_len + extend_len, device=device)
+-                    for prefix_len, extend_len in zip(
+-                        batch.extend_prefix_lens, batch.extend_seq_lens
+-                    )
+-                ],
+-                axis=0,
+-            )
++            if batch.tree_info is not None:
++                ret.positions = torch.from_numpy(batch.tree_info.positions()).to(
++                    device, non_blocking=True
++                )
++            else:
++                ret.positions = torch.concat(
++                    [
++                        torch.arange(prefix_len, prefix_len + extend_len, device=device)
++                        for prefix_len, extend_len in zip(
++                            batch.extend_prefix_lens, batch.extend_seq_lens
++                        )
++                    ],
++                    axis=0,
++                )
+             ret.image_inputs = batch.image_inputs
+             ret.extend_seq_lens = torch.tensor(
+                 batch.extend_seq_lens, dtype=torch.int32
+--- a/sglang/srt/model_executor/model_runner.py
++++ b/sglang/srt/model_executor/model_runner.py
+@@ -138,6 +138,7 @@
+                 "torchao_config": server_args.torchao_config,
+                 "disable_penalizer": server_args.disable_penalizer,
+                 "disable_nan_detection": server_args.disable_nan_detection,
++                "enable_tree_attention": server_args.enable_tree_attention,
+             }
+         )
+ 
+@@ -510,7 +511,16 @@
+         else:
+             raise ValueError(
+                 f"Invalid attention backend: {self.server_args.attention_backend}"
++            )
++        if (
++            self.server_args.enable_tree_attention
++            and not self.attn_backend.supports_tree
++        ):
++            logger.warning(
++                "Tree attention does not support this model or attention backend "
++                "and is disabled."
+             )
++            global_server_args_dict["enable_tree_attention"] = False
+ 
+     def init_double_sparsity_channel_config(self, selected_channel):
+ 
+--- a/sglang/srt/server_args.py
++++ b/sglang/srt/server_args.py
+@@ -110,6 +110,7 @@
+     disable_regex_jump_forward: bool = False
+     disable_cuda_graph: bool = False
+     disable_cuda_graph_padding: bool = False
++    cuda_graph_max_bs: int = 160
+     disable_disk_cache: bool = False
+     disable_custom_all_reduce: bool = False
+     disable_mla: bool = False
+@@ -117,6 +118,7 @@
+     disable_nan_detection: bool = False
+     enable_overlap_schedule: bool = False
+     enable_mixed_chunk: bool = False
++    enable_tree_attention: bool = False
+     enable_torch_compile: bool = False
+     max_torch_compile_bs: int = 32
+     torchao_config: str = ""
+@@ -589,8 +591,19 @@
+             "--enable-overlap-schedule",
+             action="store_true",
+             help="Overlap the CPU scheduler with GPU model worker. Experimental feature.",
++        )
++        parser.add_argument(
++            "--cuda-graph-max-bs",
++            type=int,
++            default=ServerArgs.cuda_graph_max_bs,
++            help="Largest decode batch that is captured as a cuda graph.",
+         )
+         parser.add_argument(
++            "--enable-tree-attention",
++            action="store_true",
++            help="Share the attention over common prefixes between the running requests.",
++        )
++        parser.add_argument(
+             "--enable-mixed-chunk",
+             action="store_true",
+             help="Enabling mixing prefill and decode in a batch when using chunked prefill.",
+@@ -659,6 +672,14 @@
+             and (self.lora_paths is None or self.disable_radix_cache)
+         ), "compatibility of lora and cuda graph and radix attention is in progress"
+ 
++        assert (
++            self.disable_cuda_graph or self.cuda_graph_max_bs > 0
++        ), "use --disable-cuda-graph to turn cuda graphs off"
++
++        assert not (
++            self.enable_tree_attention and self.enable_overlap_schedule
++        ), "tree attention needs host-side sequence lengths and cannot be combined with overlap schedule"
++
+         if isinstance(self.lora_paths, list):
+             lora_paths = self.lora_paths
+             self.lora_paths = {}
+--- a/sglang/srt/utils.py
++++ b/sglang/srt/utils.py
+@@ -14,6 +14,8 @@
+ """
+ 
+ """Common utilities."""
++
++from sglang.srt import flashinfer_direct
+ 
+ import base64
+ import ipaddress

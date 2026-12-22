@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 .DS_Store
+improve_tree/build/
 report/*.aux
 report/*.log
 report/*.out
